@@ -100,7 +100,7 @@ func TestMonitorRowSiteChipsOnTheirOwnLine(t *testing.T) {
 	if strings.Contains(css, ".page.list .mon-name .sub { display: inline") {
 		t.Error("the monitor sub-line is inline again, wrapping only when squeezed")
 	}
-	for _, want := range []string{".tag.obs {", "var(--maint) 12%", ".tag.type {", "var(--accent2) 14%", ".tag.group { border-style: dashed; }"} {
+	for _, want := range []string{".tag.obs {", "--obs-bg: color-mix(in srgb, var(--text) 88%, #000)", ".tag.type {", "var(--accent2) 14%", ".tag.group { border-style: dashed; }"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("app.css lacks %s", want)
 		}

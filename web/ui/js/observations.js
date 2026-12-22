@@ -24,6 +24,8 @@ const markOf = (r) => r.stale ? '⊘' : r.status === 'up' ? '✓' : r.status ===
 // Site names are plain status everywhere, in the list row and in the
 // detail table: no link to a node's own sign-in page.
 const siteChip = (r) => html`<span class="obs-site" title=${siteTip(r)}>${siteLabel(r)}</span>`;
+// One site and its mark, each in its own solid pill.
+const sitePill = (r) => html`<span class="obs-chip">${siteChip(r)} <b class=${clsOf(r)}>${markOf(r)}</b></span>`;
 const clsOf = (r) => r.stale ? 'muted' : r.status === 'up' ? 'ok-text' : r.status === 'down' ? 'err-text' : r.status === 'paused' ? 'paused-text' : 'muted';
 export function ObservationMarks({ snapshot }) {
  const rows = snapshot?.rows || [];
@@ -32,14 +34,14 @@ export function ObservationMarks({ snapshot }) {
    if (bad.length > 0 && bad.length <= NAMED_MAX) {
      const okN = rows.length - bad.length;
      return html`<span class="tag obs nowrap" title=${observationSummary(snapshot)}>${bad.map((r, i) =>
-       html`${i > 0 ? ' ' : ''}${siteChip(r)} <b class=${clsOf(r)}>${markOf(r)}</b>`)}${okN > 0 && html` <b class="ok-text">✓</b>${okN}`}</span>`;
+       html`${sitePill(r)}`)}${okN > 0 && html`<span class="obs-chip"><b class="ok-text">✓</b>${okN}</span>`}</span>`;
    }
    const n = (m) => rows.filter(r => markOf(r) === m).length;
    return html`<span class="tag obs nowrap" title=${observationSummary(snapshot)}>${['✓', '✗', '⏸', '⊘'].filter(m => n(m)).map((m, i) =>
-     html`${i > 0 ? ' ' : ''}<b class=${m === '✓' ? 'ok-text' : m === '✗' ? 'err-text' : 'muted'}>${m}</b>${n(m)}`)}</span>`;
+     html`<span class="obs-chip"><b class=${m === '✓' ? 'ok-text' : m === '✗' ? 'err-text' : m === '⏸' ? 'paused-text' : 'muted'}>${m}</b>${n(m)}</span>`)}</span>`;
  }
  return html`<span class="tag obs nowrap" title=${observationSummary(snapshot)}>${rows.map((r, i) =>
-   html`${i > 0 ? ' ' : ''}${siteChip(r)} <b class=${clsOf(r)}>${markOf(r)}</b>`)}</span>`;
+   html`${sitePill(r)}`)}</span>`;
 }
 export function ObservationCell({ value: r }) {
  if (!r) return html`<span class="muted">?</span>`;
@@ -48,7 +50,7 @@ export function ObservationCell({ value: r }) {
 }
 export function ObservationTable({ snapshot }) {
  if (!snapshot?.rows?.length) return null;
- return html`<${Card} title=${t('ui.mon.votes')}><p class="small muted">${t('ui.node.intro')}</p><p class="mono obs-summary">${observationSummary(snapshot)}</p>
+ return html`<${Card} title=${t('ui.mon.votes')}><p class="small muted">${t('ui.node.intro')}</p><p class="obs-summary" title=${observationSummary(snapshot)}><${ObservationMarks} snapshot=${snapshot} /></p>
  <table class="tbl"><tbody>${snapshot.rows.map(r => html`<tr>
  <td class="ltr" style=${{ wordBreak: 'break-all' }}>${siteChip(r)}${r.title && r.title !== r.node_id ? html` <span class="muted small">${r.node_id}</span>` : ''}</td><td><${ObservationCell} value=${r} /></td>
  <td class="small">${r.checked_at && !r.checked_at.startsWith('0001-') ? fmtTime(r.checked_at) : '—'}</td>
