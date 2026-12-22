@@ -21,14 +21,10 @@ const siteLabel = (r) => r.title || r.node_id;
 const siteTip = (r) => r.title && r.title !== r.node_id ? r.title + ' (' + r.node_id + ')' : r.node_id;
 const NAMED_MAX = 3;
 const markOf = (r) => r.stale ? '⊘' : r.status === 'up' ? '✓' : r.status === 'down' ? '✗' : r.status === 'paused' ? '⏸' : '?';
-// List-row chips are plain status: no click target of their own, the
-// row opens the monitor detail. Only the detail table links a site
-// name to that node's own sign-in page in a new tab.
+// Site names are plain status everywhere, in the list row and in the
+// detail table: no link to a node's own sign-in page.
 const siteChip = (r) => html`<span class="obs-site" title=${siteTip(r)}>${siteLabel(r)}</span>`;
-const siteName = (r) => r.url
-  ? html`<a class="obs-site" href=${r.url} target="_blank" rel="noopener noreferrer" title=${siteTip(r)} onClick=${(e) => e.stopPropagation()}>${siteLabel(r)} <span aria-hidden="true">↗</span></a>`
-  : siteChip(r);
-const clsOf = (r) => r.stale ? 'muted' : r.status === 'up' ? 'ok-text' : r.status === 'down' ? 'err-text' : 'muted';
+const clsOf = (r) => r.stale ? 'muted' : r.status === 'up' ? 'ok-text' : r.status === 'down' ? 'err-text' : r.status === 'paused' ? 'paused-text' : 'muted';
 export function ObservationMarks({ snapshot }) {
  const rows = snapshot?.rows || [];
  if (rows.length > MARKS_MAX) {
@@ -52,9 +48,9 @@ export function ObservationCell({ value: r }) {
 }
 export function ObservationTable({ snapshot }) {
  if (!snapshot?.rows?.length) return null;
- return html`<${Card} title=${t('ui.mon.votes')}><p class="small muted">${t('ui.node.intro')}</p><p class="mono">${observationSummary(snapshot)}</p>
+ return html`<${Card} title=${t('ui.mon.votes')}><p class="small muted">${t('ui.node.intro')}</p><p class="mono obs-summary">${observationSummary(snapshot)}</p>
  <table class="tbl"><tbody>${snapshot.rows.map(r => html`<tr>
- <td class="ltr" style=${{ wordBreak: 'break-all' }}>${siteName(r)}${r.title && r.title !== r.node_id ? html` <span class="muted small">${r.node_id}</span>` : ''}</td><td><${ObservationCell} value=${r} /></td>
+ <td class="ltr" style=${{ wordBreak: 'break-all' }}>${siteChip(r)}${r.title && r.title !== r.node_id ? html` <span class="muted small">${r.node_id}</span>` : ''}</td><td><${ObservationCell} value=${r} /></td>
  <td class="small">${r.checked_at && !r.checked_at.startsWith('0001-') ? fmtTime(r.checked_at) : '—'}</td>
  <td class="right">${r.status === 'up' ? msText(r.latency_ms) : reasonText(r.error || '')}</td>
  </tr>`)}</tbody></table><//>`;

@@ -1686,3 +1686,43 @@ pre, code, .mono, .editor .file, .editor .gutter, .editor textarea, .diff, pre.r
 .rule-row .rule-op { flex: 0 1 auto; width: auto; }
 .rule-row .rule-val { flex: 1 1 140px; }
 .rule-join { width: auto; min-width: 0; font-size: var(--fs-meta); }
+
+/* ---- Monitors: larger type, and site observations set apart from the
+   monitor's own name and target ------------------------------------------
+   The monitor list table and the monitor detail page read one step up the
+   scale (body 14 -> 16, meta 13 -> 15, caption 12 -> 14, table header
+   12 -> 13; the monitor name takes the 18px title step). The sizes stay
+   role variables, redefined only inside these two views. */
+.page.list .mon-table, .page.mon-detail {
+  --fs-body: 16px; --fs-meta: 15px; --fs-caption: 14px; --fs-th: 13px;
+}
+.page.list .mon-table td.mon-name .name { font-size: var(--fs-title); font-weight: 700; color: var(--text); }
+.page.list .mon-target { color: color-mix(in srgb, var(--text) 72%, var(--muted)); }
+.page.list .mon-table .pill { height: 24px; }
+.page.list .mon-sites .tag.obs, .page.list .mon-table .tag { height: 24px; }
+.page.mon-detail .mon-head h1 { font-size: var(--fs-kpi); }
+.page.mon-detail .mon-head .mono { color: color-mix(in srgb, var(--text) 72%, var(--muted)); }
+.page.mon-detail .tile b { font-size: var(--fs-kpi); }
+
+/* Site observations are their own kind of thing: a cool slate-blue badge
+   (the maintenance blue, which no theme ties to its link or accent), with
+   a clear border and the site name in strong ink, so they no longer share
+   the muted olive tone of the monitor name and target. */
+.tag.obs {
+  background: color-mix(in srgb, var(--maint) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--maint) 55%, var(--border));
+  color: var(--text);
+  font-weight: 600;
+}
+.tag.obs .obs-site { color: color-mix(in srgb, var(--maint) 70%, var(--text)); font-weight: 600; }
+.tag.obs b { font-weight: 800; }
+.paused-text { color: color-mix(in srgb, var(--degraded) 85%, var(--text)); }
+
+/* Detail page: the observation summary and each site row name. */
+.page.mon-detail .obs-summary { color: color-mix(in srgb, var(--maint) 70%, var(--text)); font-weight: 600; }
+.page.mon-detail .tbl .obs-site {
+  max-width: none; padding: 0 var(--sp-2); border-radius: 999px; font-weight: 600;
+  background: color-mix(in srgb, var(--maint) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--maint) 55%, var(--border));
+  color: color-mix(in srgb, var(--maint) 70%, var(--text));
+}
