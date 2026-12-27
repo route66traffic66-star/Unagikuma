@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -278,6 +279,57 @@ func TestMinorityDoesNotHideLocalPeerFailure(t *testing.T) {
 	for _, n := range []string{"a", "b"} {
 		if nodeVerdict(c.e, n) != NodeUnreachable {
 			t.Fatal(n, nodeVerdict(c.e, n))
+		}
+	}
+}
+
+// With more than two sites the others can say whether a node is gone or
+// only this site's path to it. The message says what they say; it used to
+// claim that with two sites nobody can tell, in clusters of any size.
+func TestLostPeerSaysWhatTheOthersSee(t *testing.T) {
+	view := func(online bool, reach map[string]bool) NodeStatus {
+		return NodeStatus{Node: "b", Online: online, Reach: reach}
+	}
+	for name, c := range map[string]struct {
+		nodes []string
+		b     NodeStatus
+		want  []string
+	}{
+		"two sites":             {[]string{"m", "a"}, NodeStatus{}, []string{"With two sites nobody can tell"}},
+		"the third misses it":   {[]string{"m", "a", "b"}, view(true, map[string]bool{"a": false, "m": true}), []string{"neither can b", "most likely down"}},
+		"the third reaches it":  {[]string{"m", "a", "b"}, view(true, map[string]bool{"a": true}), []string{"but b can", "path from here"}},
+		"no site is in reach":   {[]string{"m", "a", "b"}, view(false, map[string]bool{"a": true}), []string{"nor any other site"}},
+		"an older release":      {[]string{"m", "a", "b"}, view(true, nil), []string{"no other site has said"}},
+		"without its own entry": {[]string{"a", "b"}, view(true, map[string]bool{"a": false}), []string{"neither can b"}},
+	} {
+		sink := newMemSink()
+		now := t0
+		e := New(Deps{Sink: sink, Clock: func() time.Time { return now }})
+		ts, _ := tunables.New(map[string]string{"localnet.enabled": "off", "cluster.startup-grace": "0s"})
+		cfg := Config{Self: "m", Lang: "en", Location: time.UTC, Tunables: ts}
+		for _, n := range c.nodes {
+			cfg.Nodes = append(cfg.Nodes, NodeSpec{Name: n, Probe: true})
+		}
+		e.Apply(cfg)
+		e.onNodeState(NodeStatus{Node: "a", Online: true})
+		if c.b.Node != "" {
+			e.onNodeState(NodeStatus{Node: "b", Online: true})
+			e.onNodeState(c.b)
+		}
+		e.onNodeState(NodeStatus{Node: "a"})
+		now = now.Add(2 * time.Minute)
+		e.checkNodes(now)
+		inc, ok := sink.open(IncidentSystem, nodeOfflineKey("a"))
+		if !ok {
+			t.Fatalf("%s: nothing was reported", name)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(inc.Detail, w) {
+				t.Errorf("%s: %q lacks %q", name, inc.Detail, w)
+			}
+		}
+		if len(c.nodes) > 2 && strings.Contains(inc.Detail, "two sites") {
+			t.Errorf("%s: %q", name, inc.Detail)
 		}
 	}
 }

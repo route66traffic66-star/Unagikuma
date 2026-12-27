@@ -337,10 +337,46 @@ func (e *Engine) checkNodes(now time.Time) {
 		}
 		// The notice says since when this site has been unable to reach
 		// the node (its last contact), not just that it is unreachable.
-		detail := e.text("peer_unreachable", e.nodeLabel(n.Name)) + "\n" +
-			e.text("node_offline_detail", nr.offlineSince)
+		detail := e.lostPeer(n.Name) + "\n" + e.text("node_offline_detail", nr.offlineSince)
 		e.openSystemAs(key, pol, e.text("peer_unreachable_title", e.nodeLabel(n.Name)), detail, now)
 	}
+}
+
+// lostPeer explains why this site cannot reach a node, from what the other
+// sites say they reach. It is this site's reading and no vote: with two
+// sites nobody can tell which of them is cut off, and with more the others
+// know.
+func (e *Engine) lostPeer(node string) string {
+	var see, miss []string
+	others, online := 0, 0
+	for _, n := range e.cfg.Nodes {
+		if n.Name == e.self || n.Name == node {
+			continue
+		}
+		others++
+		nr := e.nodes[n.Name]
+		if nr == nil || !nr.status.Online {
+			continue
+		}
+		online++
+		if reaches, said := nr.status.Reach[node]; said && reaches {
+			see = append(see, e.nodeLabel(n.Name))
+		} else if said {
+			miss = append(miss, e.nodeLabel(n.Name))
+		}
+	}
+	name := e.nodeLabel(node)
+	switch {
+	case others == 0:
+		return e.text("peer_unreachable", name)
+	case len(see) > 0:
+		return e.text("peer_seen", name, strings.Join(see, ", "))
+	case len(miss) > 0:
+		return e.text("peer_lost", name, strings.Join(miss, ", "))
+	case online == 0:
+		return e.text("peer_alone", name)
+	}
+	return e.text("peer_unknown", name) // releases that do not say what they reach
 }
 
 // ClearClusterRoleIncidents resolves master-era system incidents after this

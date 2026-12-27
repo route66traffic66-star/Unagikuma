@@ -626,7 +626,14 @@ Under **Nodes › Site-local configuration** (`<data>/local.monitors.conf`, same
 
 ### Node status
 
-**Run mode** shows every machine. Each one checks the others every `cluster.peer-interval` (10 seconds) and reports what it reaches, its own health and how its last notifications went out. A machine is reported **down** only when more than half of the cluster cannot reach it, and only by a machine that itself reaches more than half; a machine in the minority says it cannot judge. With two machines neither side can confirm the other is down, so each only reports its peer as unreachable. With three, one lost machine is confirmed by the two others. This status is about the machines only; it does not change how targets are judged.
+**Run mode** shows every machine. Each one checks the others every `cluster.peer-interval` (10 seconds) and reports what it reaches, its own health and how its last notifications went out. A machine that another one cannot reach for `cluster.node-timeout` (60 seconds) is reported by that machine as unreachable: it says what it sees and takes no vote, so nothing about a machine depends on how many are left. The message says what the others see, as far as they are in reach:
+
+- none of them reaches it either: the machine or its network is most likely down;
+- one of them reaches it: it runs, and only the path between the two is broken;
+- no other machine is in reach: probably this machine is the one that is cut off;
+- with two machines there is nobody to ask, so neither can tell which side is cut off.
+
+This status is about the machines only; it does not change how targets are judged.
 
 `unagikuma node list` lists the machines and `unagikuma node revoke NAME` disconnects one within one ping interval. Machines are added with a join code only; `node add` and `node token`, which served the old agents, now say so and stop.
 

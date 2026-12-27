@@ -79,8 +79,8 @@ func (a *App) Peers() []cluster.PeerView {
 	return ag.Peers()
 }
 
-// feedPeers hands a replica's view of the other nodes to its own engine
-// while it checks on its own, so it judges them by majority too.
+// feedPeers hands a replica's view of the other nodes, and what those say
+// they reach, to its own engine.
 func (a *App) feedPeers() {
 	now := a.now()
 	for _, v := range a.Peers() {
