@@ -620,12 +620,12 @@ func (e *Engine) describe(in *Intent, incs, down []*Incident, now time.Time) (al
 			g.Down = append(g.Down, item(inc))
 		}
 		seen[inc.Monitor] = true
-		since = earlier(since, inc.State.OpenedAt)
+		since = earlier(since, inc.State.Since())
 	}
 	for _, inc := range down {
 		at(inc.Monitor).Down = append(at(inc.Monitor).Down, item(inc))
 		seen[inc.Monitor] = true
-		since = earlier(since, inc.State.OpenedAt)
+		since = earlier(since, inc.State.Since())
 	}
 	low := incs[0].State.Low
 	for _, key := range slices.Clone(order) {
@@ -646,7 +646,7 @@ func (e *Engine) describe(in *Intent, incs, down []*Incident, now time.Time) (al
 			it := notify.GroupItem{Monitor: n, Title: cmp.Or(m.Title, n), Reason: rt.LastReason}
 			if inc := e.byMonitor[n]; rt.State.Hard && inc != nil && inc.State.Open() && !e.inMaint(n) {
 				g.Down = append(g.Down, it) // it was down before
-				since = earlier(since, inc.State.OpenedAt)
+				since = earlier(since, inc.State.Since())
 			} else if !e.inMaint(n) {
 				g.Pending = append(g.Pending, it)
 			}

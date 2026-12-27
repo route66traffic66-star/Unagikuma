@@ -822,6 +822,11 @@
           "escalated": {
             "type": "integer"
           },
+          "failed_at": {
+            "description": "The first failed check of this problem, some attempts before it was confirmed (opened_at); absent when it is not known.",
+            "format": "date-time",
+            "type": "string"
+          },
           "first_acked_at": {
             "format": "date-time",
             "type": "string"

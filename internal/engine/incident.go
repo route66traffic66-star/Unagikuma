@@ -41,6 +41,7 @@ func (e *Engine) monitorFailed(m *MonitorSpec, rt *monRuntime, pol PolicySpec, n
 	inc := prev
 	if prev == nil || st != &prev.State {
 		inc = &Incident{Monitor: m.Name, Kind: IncidentNormal, Policy: pol.Name, State: *st, Title: m.Title}
+		inc.State.FailedAt = rt.FailSince
 		if prev != nil {
 			e.retireIncident(prev)
 		}
@@ -71,7 +72,7 @@ func (e *Engine) monitorRecovered(m *MonitorSpec, rt *monRuntime, pol PolicySpec
 	e.expireNotices(inc, now)
 	e.saveIncident(inc)
 	e.event(Event{Type: EventIncident, Severity: "info", Monitor: m.Name, Message: "incident resolved",
-		Data: map[string]any{"msg": "incident_resolved", "incident_id": inc.ID, "duration_s": int(now.Sub(inc.State.OpenedAt).Seconds()), "notified": inc.State.NotifyCount}})
+		Data: map[string]any{"msg": "incident_resolved", "incident_id": inc.ID, "duration_s": int(now.Sub(inc.State.Since()).Seconds()), "notified": inc.State.NotifyCount}})
 	e.notices(inc, notices, now)
 }
 
@@ -87,7 +88,7 @@ func (e *Engine) openLow(m *MonitorSpec, rt *monRuntime, pol PolicySpec, now tim
 		return
 	}
 	inc := &Incident{Monitor: m.Name, Kind: IncidentLow, Policy: pol.Name, Title: m.Title, Reason: "slow",
-		State: IncidentState{Low: true, OpenedAt: now, HardAt: now, Tracked: true}}
+		State: IncidentState{Low: true, OpenedAt: now, FailedAt: rt.SlowSince, HardAt: now, Tracked: true}}
 	notices, _ := Advance(&inc.State, now, pol.Notify)
 	e.saveIncident(inc)
 	e.lowByMon[m.Name] = inc
@@ -312,7 +313,7 @@ func (e *Engine) message(inc *Incident, n PlannedNotice, now time.Time) notify.M
 	msg := notify.Message{
 		Kind: string(n.Kind), Priority: "high", Monitor: inc.Monitor, Title: inc.Title,
 		GlobalIncidentID: inc.GlobalID, Reason: inc.Reason, Detail: inc.Detail, Count: n.Seq, Max: n.Max, IncidentID: inc.ID,
-		Duration: now.Sub(inc.State.OpenedAt), Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang,
+		Duration: now.Sub(inc.State.Since()), Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang,
 	}
 	if inc.Kind == IncidentLow || inc.Kind == IncidentRegional {
 		msg.Priority = "low"

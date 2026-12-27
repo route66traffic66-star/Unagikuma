@@ -88,7 +88,10 @@ type IncidentState struct {
 	Low   bool `json:"low,omitzero"`   // DEGRADED low-priority incident
 	Drill bool `json:"drill,omitzero"` // shadow incident of a drill
 
+	// OpenedAt is when the failure was confirmed; FailedAt is its first
+	// failed check, some attempts earlier (zero when it is not known).
 	OpenedAt   time.Time `json:"opened_at,omitzero"`
+	FailedAt   time.Time `json:"failed_at,omitzero"`
 	HardAt     time.Time `json:"hard_at,omitzero"`     // latest entry into HARD
 	ResolvedAt time.Time `json:"resolved_at,omitzero"` // zero while open
 	Closed     bool      `json:"closed,omitzero"`      // reopen window passed after resolution
@@ -136,6 +139,15 @@ type IncidentState struct {
 	// Responders was written by on-call rotations (removed); it is kept so
 	// incident states stored by earlier versions read back unchanged.
 	Responders string `json:"responders,omitzero"`
+}
+
+// Since is when the problem began, as people are told it: with the first
+// check that failed, not with the one that confirmed it.
+func (s *IncidentState) Since() time.Time {
+	if !s.FailedAt.IsZero() && s.FailedAt.Before(s.OpenedAt) {
+		return s.FailedAt
+	}
+	return s.OpenedAt
 }
 
 // told reports whether anyone received a problem notification.

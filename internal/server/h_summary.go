@@ -253,7 +253,7 @@ func (b *summaryBuild) recent(r *http.Request) {
 		if _, ok := b.titles[row.Monitor]; !ok {
 			continue
 		}
-		it := summaryIncident{Title: b.titles[row.Monitor], Monitor: row.Monitor, Opened: row.State.OpenedAt}
+		it := summaryIncident{Title: b.titles[row.Monitor], Monitor: row.Monitor, Opened: row.State.Since()}
 		if !row.State.ResolvedAt.IsZero() {
 			t := row.State.ResolvedAt
 			it.Resolved = &t

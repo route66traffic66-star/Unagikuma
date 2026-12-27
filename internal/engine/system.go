@@ -592,7 +592,7 @@ func (e *Engine) dailyReminder(now time.Time) {
 			machine, services := e.machineLine(lot)
 			title = machine + " — " + services
 		}
-		lines = append(lines, e.text("reminder_line", title, now.Sub(first.State.OpenedAt), by, told))
+		lines = append(lines, e.text("reminder_line", title, now.Sub(first.State.Since()), by, told))
 	}
 	e.enqueue(&Intent{Kind: "DIGEST", Policy: e.policy("system").Name, CreatedAt: now, DueAt: now, System: true,
 		Message: notify.Message{Kind: "DIGEST", Priority: "high", Title: e.text("reminder_title", len(open)), Body: strings.Join(lines, "\n"), Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang}})

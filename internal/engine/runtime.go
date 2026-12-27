@@ -361,6 +361,8 @@ type monRuntime struct {
 	// FailSince is when the current failure was first seen (its first
 	// failing check, before it was confirmed); zero while not failing.
 	FailSince time.Time
+	// SlowSince is the same for a slow or degraded answer.
+	SlowSince time.Time
 	// asking is when this monitor was asked because another service of its
 	// machine changed, until it answers; askedAt when it last was, and
 	// askedFailed whether the other one had failed or come back.

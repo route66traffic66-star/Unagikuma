@@ -146,6 +146,13 @@ func (e *Engine) judge(m *MonitorSpec, rt *monRuntime, nv NodeVote, res probe.Re
 		}
 		e.askMachine(m, true, now)
 	}
+	switch {
+	case v.Kind == VerdictUnknown:
+	case t.To.Avail != StatusOK || !slow && !res.Degraded:
+		rt.SlowSince = time.Time{}
+	case rt.SlowSince.IsZero():
+		rt.SlowSince = end
+	}
 	if v.Kind == VerdictOK && t.From.Avail == StatusCritical && t.From.Hard && t.From.OKStreak == 0 {
 		e.askMachine(m, false, now)
 	}
