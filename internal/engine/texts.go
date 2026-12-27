@@ -72,7 +72,6 @@ var plainTexts = map[string]struct {
 	"channel_check_ok":       {"sys.channel_check_ok", []string{"channel"}},
 	"digest_back_title":      {"sys.digest_back_title", []string{"n"}},
 	"digest_dns":             {"sys.digest_dns", []string{"n"}},
-	"digest_slow_title":      {"sys.digest_slow_title", []string{"n"}},
 	"digest_mixed_title":     {"sys.digest_mixed_title", []string{"down", "back"}},
 	"down_again":             {"msg.down_again", nil},
 	"backstop_title":         {"sys.backstop_title", []string{"n"}},

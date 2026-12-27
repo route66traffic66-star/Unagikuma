@@ -431,9 +431,6 @@ func OptionSpecs(typ string) []OptSpec {
 			whole("attempts", SectionTiming, "1", "100", "times", "", "5"),
 			whole("recover-attempts", SectionTiming, "1", "100", "times", "", "2"))
 	}
-	if typ != "MANUAL" && typ != "COMPOSITE" {
-		out = append(out, choice("notify-degraded", SectionAlert, "", "yes", "no"))
-	}
 	if net || typ == "DOCKER" {
 		out = append(out, choice("scope", SectionAlert, "auto", "auto", "lan", "wan"))
 	}

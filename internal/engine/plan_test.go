@@ -247,7 +247,7 @@ func TestSilence(t *testing.T) {
 func TestLowPriorityIncident(t *testing.T) {
 	p := defaultPolicy()
 	p.NotifyDegraded = true
-	s := &IncidentState{Low: true, OpenedAt: t0, HardAt: t0, Tracked: true}
+	s := &IncidentState{Low: true, OpenedAt: t0, HardAt: t0}
 	ns, _ := Advance(s, t0, p)
 	if len(ns) != 1 || ns[0].Max != 1 || !s.Capped {
 		t.Fatalf("low first notice: %+v", ns)
@@ -256,13 +256,7 @@ func TestLowPriorityIncident(t *testing.T) {
 		t.Fatalf("low repeats: %+v", ns)
 	}
 	if ns := Recover(s, t0.Add(2*time.Hour), p); len(ns) != 0 {
-		t.Fatalf("nobody got the first one, so nobody hears of the end: %+v", ns)
-	}
-	s = &IncidentState{Low: true, OpenedAt: t0, HardAt: t0, Tracked: true}
-	Advance(s, t0, p)
-	s.Delivered()
-	if ns := Recover(s, t0.Add(2*time.Hour), p); len(ns) != 1 || ns[0].Kind != NoticeRecovery {
-		t.Fatalf("the end of what was told: %+v", ns)
+		t.Fatalf("low recovery is silent: %+v", ns)
 	}
 	p.NotifyDegraded = false
 	s = &IncidentState{Low: true, OpenedAt: t0, HardAt: t0}

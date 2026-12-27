@@ -31,7 +31,7 @@ import (
 var engineOpts = map[string]bool{
 	"title": true, "description": true, "tags": true, "group": true, "timeout": true, "retry": true,
 	"attempts": true, "recover-attempts": true, "nodes": true,
-	"scope": true, "policy": true, "degraded": true, "notify-degraded": true,
+	"scope": true, "policy": true, "degraded": true,
 	"disabled": true, "period": true, "grace": true, "max-age": true, "parent": true, "device": true, "handler": true, "was": true,
 	"share": true, "region": true, "mute": true, "system-channel": true,
 }
@@ -264,7 +264,7 @@ func monitorSpec(m *config.Monitor, cfg *config.Config, resolve func(string) (st
 	ms := engine.MonitorSpec{
 		Name: m.Name, Title: m.Title, Description: m.Description, Group: m.Group, Probe: spec, Depth: depth, Policy: m.Policy,
 		Interval: m.Interval, Retry: m.Retry, Attempts: m.Attempts, RecoverAttempts: m.RecoverAttempts,
-		SlowAfter: m.Degraded, NotifyDegraded: m.NotifyDegraded, Paused: m.Disabled, DefHash: m.DefHash, Parents: m.Parents,
+		SlowAfter: m.Degraded, Paused: m.Disabled, DefHash: m.DefHash, Parents: m.Parents,
 		Host: m.HostKey(), Address: m.Host(), Device: m.Device, Area: m.Area, Ping: m.Type == "PING",
 		Gateway: m.Type == "PING" && engine.SystemMonitors[m.Name],
 		Handler: m.Opts["handler"],

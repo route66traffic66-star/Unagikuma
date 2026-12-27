@@ -161,21 +161,18 @@ type Monitor struct {
 
 	// COMPOSITE: the monitors it is judged from, and how many of them must
 	// be up (0 = all).
-	Members     []string
-	MembersNeed int
-	membersPos  Pos
-	OnFiltered  string
-	Scope       string // auto | lan | wan
-	Policy      string
-	Degraded    time.Duration
-	// NotifyDegraded: people are told when it stays slow or degraded
-	// (yes, no); "" leaves it to the policy.
-	NotifyDegraded string
-	CertDays       int
-	CertCritical   int
-	Authorized     bool
-	Disabled       bool
-	Share          bool // share=yes: use the result of an identical check of another monitor
+	Members      []string
+	MembersNeed  int
+	membersPos   Pos
+	OnFiltered   string
+	Scope        string // auto | lan | wan
+	Policy       string
+	Degraded     time.Duration
+	CertDays     int
+	CertCritical int
+	Authorized   bool
+	Disabled     bool
+	Share        bool // share=yes: use the result of an identical check of another monitor
 	// Region is the region whose nodes check it: RegionGlobal for every
 	// node, "" for a list of nodes.
 	Region string

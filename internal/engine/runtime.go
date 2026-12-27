@@ -47,9 +47,6 @@ type MonitorSpec struct {
 	DegradedAttempts int
 	// SlowAfter marks a round slow when its latency exceeds it (0 = off).
 	SlowAfter time.Duration
-	// NotifyDegraded says whether people are told when this monitor stays
-	// slow or degraded (yes, no); "" leaves it to its policy.
-	NotifyDegraded string
 
 	// Scope is lan or wan; "" or "auto" derives it from the probed address.
 	Scope  netscope.Scope
@@ -366,9 +363,6 @@ type monRuntime struct {
 	FailSince time.Time
 	// SlowSince is the same for a slow or degraded answer.
 	SlowSince time.Time
-	// unwell and well count the checks in a row that were slow or degraded,
-	// and those that were not (see slowness.go).
-	unwell, well int
 	// asking is when this monitor was asked because another service of its
 	// machine changed, until it answers; askedAt when it last was, and
 	// askedFailed whether the other one had failed or come back.

@@ -82,6 +82,20 @@ func (e *Engine) expireNotices(inc *Incident, now time.Time) {
 	e.withdraw(inc, IntentDropped, false, now)
 }
 
+// openLow opens the low-priority incident of a DEGRADED monitor.
+func (e *Engine) openLow(m *MonitorSpec, rt *monRuntime, pol PolicySpec, now time.Time) {
+	if inc := e.lowByMon[m.Name]; inc != nil && inc.State.Open() {
+		return
+	}
+	inc := &Incident{Monitor: m.Name, Kind: IncidentLow, Policy: pol.Name, Title: m.Title, Reason: "slow",
+		State: IncidentState{Low: true, OpenedAt: now, FailedAt: rt.SlowSince, HardAt: now, Tracked: true}}
+	notices, _ := Advance(&inc.State, now, pol.Notify)
+	e.saveIncident(inc)
+	e.lowByMon[m.Name] = inc
+	e.incidents[inc.ID] = inc
+	e.notices(inc, notices, now)
+}
+
 // hasOpenIncident reports whether the monitor has an incident of any kind.
 func (e *Engine) hasOpenIncident(name string) bool {
 	return e.byMonitor[name] != nil || e.lowByMon[name] != nil || e.regional[name] != nil
@@ -165,9 +179,6 @@ func (e *Engine) advanceIncidents(now time.Time) {
 // a local outage shorter than localnet.notify-after is never notified.
 func (e *Engine) effectivePolicy(inc *Incident, pol PolicySpec) NotifyPolicy {
 	p := pol.Notify
-	if inc.Kind == IncidentLow {
-		p = tellsSlow(e.monitors[inc.Monitor], pol)
-	}
 	if inc.Kind == IncidentSystem && inc.System == SystemLocalNetwork {
 		p.Delay = max(p.Delay, e.cfg.Tunables.Duration("localnet.notify-after"))
 	}
@@ -225,7 +236,7 @@ func (e *Engine) notices(inc *Incident, ns []PlannedNotice, now time.Time) {
 	for _, n := range ns {
 		msg := e.message(inc, n, now)
 		msg.Class = class
-		if line := e.classLine(class, n.Kind, evidence); line != "" && inc.Kind != IncidentLow { // nothing failed
+		if line := e.classLine(class, n.Kind, evidence); line != "" {
 			msg.Body = strings.TrimSpace(msg.Body + "\n" + line)
 		}
 		in := &Intent{
@@ -307,7 +318,6 @@ func (e *Engine) message(inc *Incident, n PlannedNotice, now time.Time) notify.M
 	if inc.Kind == IncidentLow || inc.Kind == IncidentRegional {
 		msg.Priority = "low"
 	}
-	msg.Slow = inc.Kind == IncidentLow
 	if m := e.monitors[inc.Monitor]; m != nil {
 		if msg.Title == "" {
 			msg.Title = m.Title
@@ -497,6 +507,20 @@ func (e *Engine) event(ev Event) {
 		}
 	}
 	e.log.Log(context.Background(), lvl, ev.Message, attrs...)
+}
+
+// supersedeLow closes a monitor's low-priority incident without a
+// notification: a failure incident replaces it.
+func (e *Engine) supersedeLow(name string, inc *Incident, now time.Time) {
+	if inc.State.ResolvedAt.IsZero() {
+		inc.State.ResolvedAt = now
+	}
+	inc.State.Closed = true
+	inc.Detail = "superseded by a failure"
+	e.saveIncident(inc)
+	e.retireIncident(inc)
+	delete(e.lowByMon, name)
+	e.event(Event{Type: EventIncident, Severity: "info", Monitor: name, Message: "degraded incident closed: the monitor failed", Data: map[string]any{"msg": "degraded_superseded", "incident_id": inc.ID}})
 }
 
 // pausedIncident reports whether inc is about a monitor that is paused.

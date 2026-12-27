@@ -236,7 +236,7 @@ type lockedCheck struct {
 var openOpts = map[string]bool{
 	"title": true, "description": true, "tags": true, "group": true,
 	"interval": true, "retry": true, "timeout": true, "attempts": true, "recover-attempts": true, "grace": true,
-	"degraded": true, "notify-degraded": true, "warn": true, "crit": true, "for": true, "change": true, "compare": true, "min": true, "direction": true,
+	"degraded": true, "warn": true, "crit": true, "for": true, "change": true, "compare": true, "min": true, "direction": true,
 	"policy": true, "mute": true, "system-channel": true, "disabled": true, "parent": true,
 }
 

@@ -8,11 +8,6 @@ Fixes of what a full test of v3.10.1 found.
 - If you imported monitors from Uptime Kuma, Gatus or Nagios that look for a text that must *not* appear, check them: earlier versions wrote them as `keyword=X absent=yes`, which means the opposite. The file is not changed by itself. The console shows a notice, `unagikuma check` and the configuration page name each line, and the fix is `absent=X` in place of both options. Importing again also brings them in correctly, as copies that are paused.
 - An outage of the monitoring host's own network is told afterwards from two minutes on; it was five. `localnet.notify-after=5m` brings the old limit back.
 
-- A policy with `notify-degraded=yes`, which no page offered and no manual named, now also tells when the service is well again, and waits for `attempts=` checks in a row for a lost packet or a warning as well. Without the option nothing changes.
-
-**Added**
-- An alert for a service that answers too slowly, or is DEGRADED for another reason (a `warn=` limit, lost packets, a certificate close to its end): one message with the time it took and the limit, one when it is well again. It is off. Switch it on for all monitors under **Alerting › Channels › Edit**, or on a monitor with **Alert when slow or degraded** (`notify-degraded=yes`). Before, the only way was a shorter timeout, which made slow a failure.
-
 **Fixed**
 - Import: a text that must not appear was turned into one that must. It concerned inverted keywords of Uptime Kuma, `[BODY] != pat(*X*)` of Gatus and `--invert-regex` of Nagios: the healthy page was reported as down and the broken one was not. A Nagios pattern that cannot be carried is named in the report. Two checks of one address that look for different texts are no longer merged into one.
 - A summary of many recoveries had the title of a failure ("Services failing: 1 — please act now" over "all 34 services are back"). A summary counts services now, not messages, says how many fail and how many are back, and one that has only good news asks for nothing. A recovery that was held back for the rest of its group no longer becomes a summary because of its age.

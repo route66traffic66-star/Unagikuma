@@ -1030,13 +1030,11 @@ var errHandled = &APIError{Status: 0, Code: "handled"}
 // alertChannelsPut sets the installation's alert channels: the channels
 // every alert goes to, in order, unless a monitor names its own policy
 // (the "default" policy's chain). mode is fallback (stop at the first that
-// works) or all; notify_degraded says whether they are told of a service
-// that is slow or degraded too, and stays as it is when left out.
+// works) or all.
 func (s *Server) alertChannelsPut(w http.ResponseWriter, r *http.Request) (any, error) {
 	var req struct {
-		Channels       []string `json:"channels"`
-		Mode           string   `json:"mode"`
-		NotifyDegraded *bool    `json:"notify_degraded"`
+		Channels []string `json:"channels"`
+		Mode     string   `json:"mode"`
 	}
 	if err := decodeJSON(r, s.maxBody(), &req); err != nil {
 		return nil, err
@@ -1052,23 +1050,17 @@ func (s *Server) alertChannelsPut(w http.ResponseWriter, r *http.Request) (any, 
 	if req.Mode == "all" {
 		mode = "all"
 	}
-	set := map[string]string{"chain": strings.Join(chans, ","), "mode": mode}
-	if req.NotifyDegraded != nil {
-		set["notify-degraded"] = map[bool]string{true: "yes"}[*req.NotifyDegraded]
-	}
-	auditOf(r).note("channels", chans).note("mode", mode).note("notify_degraded", set["notify-degraded"]).target = "default"
+	auditOf(r).note("channels", chans).note("mode", mode).target = "default"
 	st, err := s.editConfig(r, "alert channels: "+strings.Join(chans, ","), func(f *config.File) error {
 		if _, ok := f.Record("default"); ok {
-			return f.SetOpts("default", set)
+			return f.SetOpts("default", map[string]string{"chain": strings.Join(chans, ","), "mode": mode})
 		}
 		if len(chans) == 0 {
 			return nil
 		}
-		opts := []config.Opt{}
-		for _, k := range []string{"chain", "mode", "notify-degraded"} {
-			if set[k] != "" {
-				opts = append(opts, config.Opt{Key: k, Value: set[k]})
-			}
+		opts := []config.Opt{{Key: "chain", Value: strings.Join(chans, ",")}}
+		if mode != "" {
+			opts = append(opts, config.Opt{Key: "mode", Value: mode})
 		}
 		return f.UpsertRecord(config.RecordSpec{Name: "default", Type: "POLICY", Opts: opts})
 	})
@@ -1078,12 +1070,11 @@ func (s *Server) alertChannelsPut(w http.ResponseWriter, r *http.Request) (any, 
 	return map[string]any{"serial": st.Serial, "channels": chans, "mode": mode}, nil
 }
 
-// alertChannelsGet lists the alert channels, their mode and whether they
-// are told of a slow or degraded service.
+// alertChannelsGet lists the alert channels and their mode.
 func (s *Server) alertChannelsGet(w http.ResponseWriter, r *http.Request) (any, error) {
-	out := map[string]any{"channels": []string{}, "mode": "", "notify_degraded": false}
+	out := map[string]any{"channels": []string{}, "mode": ""}
 	if p := s.app.EffectiveConfig().FindPolicy("default"); p != nil && len(p.Chain) > 0 {
-		out["channels"], out["notify_degraded"] = p.Chain, p.NotifyDegraded
+		out["channels"] = p.Chain
 		if p.Mode == "all" {
 			out["mode"] = "all"
 		}

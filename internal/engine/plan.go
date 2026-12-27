@@ -350,9 +350,9 @@ func Recover(s *IncidentState, now time.Time, p NotifyPolicy) []PlannedNotice {
 func recovered(s *IncidentState, now time.Time, p NotifyPolicy) []PlannedNotice {
 	s.DownAgain = time.Time{}
 	switch {
-	case !s.told(), !p.Recovery:
-		// Incidents nobody was told about end silently; a pending delayed
-		// first notification is dropped.
+	case s.Low, !s.told(), !p.Recovery:
+		// Low-priority incidents and incidents nobody was told about end
+		// silently; a pending delayed first notification is dropped.
 		s.QuietFlaps = 0
 		return nil
 	case s.QuietFlaps > 0:

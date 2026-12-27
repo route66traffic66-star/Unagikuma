@@ -44,7 +44,7 @@ function whyLines(row, events) {
     else add('pending', t('ui.why.unknown', { reason: reasonText(row.unknown_reason, row.detail) }));
   }
   if (row.flags.includes('partial') && row.status !== 'critical') add('warn', t('ui.why.partial', { quorum: quorumText(q) }));
-  if (row.status === 'degraded' && !inc) add('warn', row.notify_degraded ? t('ui.why.slow_soft', { max: row.max_attempts }) : t('ui.why.slow'));
+  if (row.status === 'degraded') add('warn', t('ui.why.slow'));
   if (row.status === 'critical' && row.state_type === 'soft') add('warn', t('ui.why.soft', { attempt: row.attempt, max: row.max_attempts }));
   if (inc) {
     if (inc.acked) add('ok', t('ui.why.acked', { who: inc.acked_by || '?' }));

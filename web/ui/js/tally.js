@@ -28,9 +28,8 @@ export function tallyOf(counts, own) {
     // Only a confirmed critical opens an incident, so only critical can be
     // taken on: failing, but every incident acknowledged or silenced.
     if (problems === 0 && confirming === 0) handled = crit;
-    // Degraded (partial or slow) opens none, unless people asked to be told
-    // of it: what nobody is told of is named apart.
-    degraded = own.degraded == null ? deg : own.degraded;
+    // Degraded (partial or slow) opens none: it is named apart.
+    degraded = deg;
   }
   const attention = crit + deg + unknown;
   const total = c.total != null ? c.total : ok + attention + paused + (c.pending || 0);

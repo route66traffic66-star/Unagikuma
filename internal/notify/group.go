@@ -112,16 +112,6 @@ func (g *Group) Monitors() []string {
 // "10.0.0.5 — all 20 services down".
 func GroupTitle(m *Message) string {
 	down, back := m.Group.count()
-	if m.Slow && m.Kind != "RECOVERY" { // they work, only not well
-		where := i18n.T(m.Lang, "msg.group.hosts", "hosts", len(m.Group.Hosts))
-		if len(m.Group.Hosts) == 1 {
-			where = sanitize(m.Group.Hosts[0].Name, groupTitleCap)
-		}
-		if back > 0 {
-			return i18n.T(m.Lang, "msg.group.slow_part", "where", where, "n", down, "back", back)
-		}
-		return i18n.T(m.Lang, "msg.group.slow", "where", where, "n", down)
-	}
 	if len(m.Group.Hosts) != 1 {
 		n := len(m.Group.Hosts)
 		switch {
@@ -238,7 +228,7 @@ func renderGroup(m *Message, icon, head string) (title, body string) {
 	}
 	lines := []string{GroupList(m)}
 	if m.Kind == "RECOVERY" {
-		lines = append(lines, overLine(m))
+		lines = append(lines, i18n.N(lang, "msg.down_for", m.Count, "duration", i18n.Duration(m.Duration, lang), "count", m.Count))
 	} else {
 		lines = append(lines, startedLine(m))
 	}

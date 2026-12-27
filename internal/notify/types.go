@@ -47,9 +47,6 @@ type Message struct {
 	// Class is what the failure is: business (the service answers wrongly),
 	// network, uncertain (cannot be reached) or system.
 	Class string `json:"class,omitempty"`
-	// Slow is set on a message about services that work, but slowly or not
-	// well: nothing is down.
-	Slow bool `json:"slow,omitempty"`
 	// Group is set on a message about several monitors at once: the
 	// services of a machine that failed together. Monitor is one of them.
 	Group *Group `json:"group,omitempty"`

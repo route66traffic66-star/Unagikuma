@@ -45,22 +45,20 @@ func (in *Intent) says() (down, back []string) {
 // order they were queued: the last one about a monitor counts.
 func standing(q []*Intent) (failing map[string]bool, down, back int) {
 	failing = map[string]bool{}
-	slow := map[string]bool{} // it works, only not well
 	for _, in := range q {
 		d, b := in.says()
 		for _, m := range d {
-			failing[m], slow[m] = true, in.Message.Slow
+			failing[m] = true
 		}
 		for _, m := range b {
 			failing[m] = false
 		}
 	}
-	for m, f := range failing {
-		switch {
-		case !f:
-			back++
-		case !slow[m]:
+	for _, f := range failing {
+		if f {
 			down++
+		} else {
+			back++
 		}
 	}
 	return failing, down, back
@@ -93,12 +91,8 @@ func (e *Engine) classify(q []*Intent) (service, dns []*Intent) {
 func (e *Engine) summary(q []*Intent) (title, status string, lines []string) {
 	failing, down, back := standing(q)
 	var over []string
-	unnamed := 0
 	for _, in := range q {
 		about, _ := in.says()
-		if len(in.monitors()) == 0 {
-			unnamed++
-		}
 		if slices.ContainsFunc(about, func(m string) bool { return failing[m] }) || len(in.monitors()) == 0 {
 			lines = append(lines, digestLine(in))
 		} else {
@@ -109,12 +103,10 @@ func (e *Engine) summary(q []*Intent) (title, status string, lines []string) {
 	switch {
 	case down > 0 && back > 0:
 		title = e.text("digest_mixed_title", down, back)
-	case down+unnamed == 0 && len(failing) > back:
-		title, status = e.text("digest_slow_title", len(failing)-back), StatusDegraded
 	case back > 0:
 		title, status = e.text("digest_back_title", back), StatusOK
 	default:
-		title = e.text("digest_service_title", down+unnamed)
+		title = e.text("digest_service_title", max(down, len(lines)))
 	}
 	return title, status, lines
 }
