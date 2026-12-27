@@ -16,11 +16,16 @@ const WIDTH = 390, HEIGHT = 844;
   await new Promise((r) => web.once('listening', r));
   const url = 'http://127.0.0.1:' + web.address().port;
   const conf = '$FILE revision=2026010101 interval=3s retry=1s timeout=1s attempts=1\n$SET engine.first-round-delay=0s localnet.gateway-monitors=off\n' +
-    Array.from({ length: 12 }, (_, i) => `ok${i} IN HTTP ${url}/ok/${i} title="Service ${i}" group=team${i % 3} tag=site:bj\n`).join('') +
+    Array.from({ length: 12 }, (_, i) => `ok${i} IN HTTP ${url}/ok/${i} title="Service ${i}" group=team${i % 3} tags=site:bj\n`).join('') +
     Array.from({ length: 3 }, (_, i) => `bad${i} IN HTTP ${url}/bad/${i} title="Broken ${i}" group=team${i}\n`).join('') +
     `turned IN HTTP ${url}/ok/x title="Imported" keyword=fatal absent=yes\n`;
   await run(conf, async ({ page, step }) => {
-    await page.waitForFunction(async () => (await (await fetch('api/v1/monitors')).json()).items.filter((r) => r.status === 'critical').length === 4, null, { timeout: 20000 });
+    // Four monitors fail, and each has its problem.
+    for (let i = 0, n = 0; n !== 4; i++) {
+      assert.ok(i < 40, n + ' problems are open, not 4');
+      await page.waitForTimeout(500);
+      n = await page.evaluate(async () => (await (await fetch('api/v1/incidents?state=unhandled')).json()).items.length);
+    }
     await page.setViewportSize({ width: WIDTH, height: HEIGHT });
     const open = async (hash) => { await page.goto('about:blank'); await page.goto(base + '/' + hash); await page.waitForSelector('.page'); };
     const at = () => page.evaluate(() => location.hash);
