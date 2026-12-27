@@ -83,6 +83,11 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) (any, error) {
 	if mc := s.app.MonitorCap(); mc.Over {
 		out["monitor_over"] = mc
 	}
+	// Checks that an importer before 3.10.2 turned around run as the file
+	// says until somebody corrects them, so the console names them.
+	if n := len(cfg.InvertedChecks()); n > 0 {
+		out["inverted_checks"] = n
+	}
 	return out, nil
 }
 

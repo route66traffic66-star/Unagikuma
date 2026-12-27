@@ -19657,6 +19657,10 @@
                     "instance": {
                       "type": "string"
                     },
+                    "inverted_checks": {
+                      "description": "Present only when monitors carry keyword= (or keyword-regex=) with absent=yes, as importers before 3.10.2 wrote a text that may not appear: the number of them. They fail when the text is missing.",
+                      "type": "integer"
+                    },
                     "layout": {
                       "type": "string"
                     },

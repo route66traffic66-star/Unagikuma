@@ -72,3 +72,12 @@ func TestValueRuleDetails(t *testing.T) {
 		}
 	}
 }
+
+// The warning about a check an old importer turned around reaches the
+// configuration page in the reader's language, with the line to write.
+func TestInvertedCheckDetail(t *testing.T) {
+	in := `api.web fails when its text is missing: absent=yes only looks for the word yes. If it is meant to fail when the text appears, replace both options with absent="out of order"`
+	if got := Detail("de", in); got == in || !strings.HasSuffix(got, `absent="out of order"`) {
+		t.Errorf("not translated: %q", got)
+	}
+}

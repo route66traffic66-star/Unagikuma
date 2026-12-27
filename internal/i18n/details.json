@@ -61,6 +61,7 @@
 {"key": "no_push", "re": "^no push for (?<d>.+)$"},
 {"key": "w_reflection", "re": "^(?<kw>\\S+) replies can be abused for reflection; add authorized=yes if this is your own device$"},
 {"key": "w_secret", "re": "^(?<k>\\S+) looks like a credential written in clear text; use \\$\\{secret:NAME\\}$"},
+{"key": "w_inverted", "re": "^(?<name>\\S+) fails when its text is missing: absent=yes only looks for the word yes\\. If it is meant to fail when the text appears, replace both options with absent=(?<text>.+)$"},
 {"key": "w_timeout", "re": "^timeout (?<t>\\S+) is not shorter than the interval (?<i>\\S+)$"},
 {"key": "w_unlimited", "re": "^max=0 sends notifications without limit$"},
 {"key": "w_stateful", "re": "^(?<kw>\\S+) creates state on the target: interval raised to (?<i>\\S+)$"},

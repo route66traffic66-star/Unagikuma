@@ -990,6 +990,34 @@ func (b *builder) monitorChecks(m *Monitor, r Record) {
 	if m.Type == "HTTP" && m.Opts["basic"] != "" && m.Opts["bearer"] != "" {
 		b.warnf(r.NamePos, "conflicting_auth", "%s sets both basic= and bearer=: a request carries one Authorization header, and bearer= is the one sent", m.Name)
 	}
+	if m.invertedCheck() {
+		text := strconv.Quote(m.Opts["keyword"])
+		if m.Opts["keyword"] == "" {
+			text = "…"
+		}
+		b.warnf(r.NamePos, "inverted_check", "%s fails when its text is missing: absent=yes only looks for the word yes. If it is meant to fail when the text appears, replace both options with absent=%s", m.Name, text)
+	}
+}
+
+// invertedCheck reports whether an HTTP monitor carries what importers
+// before 3.10.2 wrote for "this text may not appear": the text as
+// keyword=, and absent=yes, which only forbids the word yes. The file
+// says the opposite of what was meant. It is never changed here, since
+// only its owner knows which of the two is wanted.
+func (m *Monitor) invertedCheck() bool {
+	return m.Type == "HTTP" && m.Opts["absent"] == "yes" && (m.Opts["keyword"] != "" || m.Opts["keyword-regex"] != "")
+}
+
+// InvertedChecks names the monitors that probably check the opposite of
+// what they were imported for (see invertedCheck).
+func (c *Config) InvertedChecks() []string {
+	var names []string
+	for _, m := range c.Monitors {
+		if m.invertedCheck() {
+			names = append(names, m.Name)
+		}
+	}
+	return names
 }
 
 // PushRejects reports whether a PUSH monitor refuses option k (it has no

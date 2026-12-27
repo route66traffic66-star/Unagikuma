@@ -419,6 +419,9 @@ function Shell({ user, onLogout, onLang }) {
       ${ov.data && ov.data.monitor_over && html`<div class="page" style=${{ paddingBottom: 0 }}><div class="banner warning">
         <div class="spacer">${t('ui.cap.over', { used: ov.data.monitor_over.used, limit: ov.data.monitor_over.limit })}${ov.data.monitor_over.registered ? '' : ' ' + t('ui.reg.contact')}</div>
         <a class="btn sm" href="#/settings/registration">${t('ui.set.tab.registration')}</a></div></div>`}
+      ${me.role === 'admin' && ov.data && ov.data.inverted_checks > 0 && html`<div class="page" style=${{ paddingBottom: 0 }}><div class="banner warning">
+        <div class="spacer">${tn('ui.banner.inverted_checks', ov.data.inverted_checks)}</div>
+        <a class="btn sm" href="#/config/edit">${t('ui.banner.open')}</a></div></div>`}
       ${view}
       ${chrome === 'top' && html`<footer class="page-foot">${accountDock}</footer>`}
     </div>
