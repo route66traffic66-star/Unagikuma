@@ -324,7 +324,7 @@ function Situation({ d, rows, loaded, machines }) {
   const total = d.counts.total || 0;
   // While most of them have not been checked yet, "all is well" would say too much.
   const first = !loaded || !total || n.pending === rows.length || (s.cls === 'ok' && (n.pending || 0) > (n.ok || 0));
-  const tl = tallyOf(d.counts, { unhandled: d.unhandled, confirming: d.confirming });
+  const tl = tallyOf(d.counts, { unhandled: d.unhandled, confirming: d.confirming, degraded: d.degraded });
   // The machines are known once the problems are: until then each is named.
   const named = machineNames(crit, machines), only = s.cls === 'critical' && named.length === 1 && named[0].machine;
   const title = first ? headlineText(tl) : s.cls === 'ok' ? tn('ui.head.ok', n.ok || 0)

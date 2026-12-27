@@ -153,6 +153,7 @@ func (e *Engine) judge(m *MonitorSpec, rt *monRuntime, nv NodeVote, res probe.Re
 	case rt.SlowSince.IsZero():
 		rt.SlowSince = end
 	}
+	rt.countSlow(v)
 	if v.Kind == VerdictOK && t.From.Avail == StatusCritical && t.From.Hard && t.From.OKStreak == 0 {
 		e.askMachine(m, false, now)
 	}
@@ -303,22 +304,7 @@ func (e *Engine) onTransition(m *MonitorSpec, rt *monRuntime, t Transition, v Ve
 			e.saveIncident(inc)
 		}
 	}
-	// Low-priority incident for the performance dimension.
-	if pol.Notify.NotifyDegraded {
-		if t.DegradedStarted {
-			e.openLow(m, rt, pol, now)
-		}
-		switch inc := e.lowByMon[m.Name]; {
-		case inc == nil || !inc.State.Open():
-		case t.To.Avail == StatusCritical:
-			// Slow became down: the failure incident takes over. Saying
-			// "degraded ended" now would read like good news.
-			e.supersedeLow(m.Name, inc, now)
-		case t.DegradedEnded:
-			Recover(&inc.State, now, pol.Notify)
-			e.saveIncident(inc)
-		}
-	}
+	e.judgeSlow(m, rt, t, pol, now)
 }
 
 func severityOf(status string) string {

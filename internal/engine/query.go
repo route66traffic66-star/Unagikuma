@@ -60,6 +60,8 @@ type MonitorRow struct {
 	Maintenance string // the open window covering this monitor
 	// Value: what the monitor's value rules last found (nil without rules).
 	Value *ValueView
+	// TellsDegraded: people are told when it stays slow or degraded.
+	TellsDegraded bool
 }
 
 // ValueView is the value a monitor's rules judge, for display.
@@ -88,7 +90,7 @@ func (e *Engine) row(name string, now time.Time) (MonitorRow, bool) {
 		Partial: rt.State.Partial, Held: rt.State.Held, Degraded: rt.State.Degraded, UnknownReason: rt.State.UnknownReason,
 		Reason: rt.LastReason, Detail: rt.LastDetail, LatencyMS: ms(rt.LastResult.Latency),
 		LastCheck: rt.LastCheck, LastChange: rt.LastChange, Paused: m.Paused, Scope: string(rt.Scope), OnLink: rt.OnLink, Metrics: rt.LastResult.Metrics, TLS: rt.LastResult.TLS,
-		Parents: m.Parents, Unreachable: rt.Unreachable,
+		Parents: m.Parents, Unreachable: rt.Unreachable, TellsDegraded: tellsSlow(m, e.policy(m.Policy)).NotifyDegraded,
 	}
 	if m.Push {
 		r.Type = "PUSH"
@@ -118,6 +120,8 @@ func (e *Engine) row(name string, now time.Time) (MonitorRow, bool) {
 		r.IncidentID = inc.ID
 		r.Acked = inc.State.Acked
 		r.Silenced = now.Before(inc.State.SilencedUntil)
+	} else if inc := e.lowByMon[name]; inc != nil && inc.State.Open() {
+		r.IncidentID, r.Acked, r.Silenced = inc.ID, inc.State.Acked, now.Before(inc.State.SilencedUntil)
 	}
 	return r, true
 }
@@ -150,8 +154,11 @@ type Overview struct {
 	Counts    map[string]int
 	Unhandled int
 	// Confirming counts monitors failing but not yet confirmed (soft
-	// critical): no incident exists for them yet.
-	Confirming       int
+	// critical), or slow in the same way where people are told of it: no
+	// incident exists for them yet.
+	Confirming int
+	// Degraded counts the monitors that are slow or degraded and of which
+	// nobody is told.
 	Degraded         int
 	Health           Health
 	Anomalies        []Anomaly
@@ -185,11 +192,14 @@ func (e *Engine) Overview() Overview {
 		for _, n := range e.sortedMonitorNames() {
 			r, _ := e.row(n, now)
 			o.Counts[r.Status]++
-			if r.Status == StatusDegraded {
-				o.Degraded++
-			}
-			if r.Status == StatusCritical && !r.Hard {
+			switch low := e.lowByMon[n]; {
+			case r.Status == StatusCritical && !r.Hard:
 				o.Confirming++
+			case r.Status != StatusDegraded || low != nil && low.State.Open(): // told: it is one of the incidents
+			case r.TellsDegraded:
+				o.Confirming++
+			default:
+				o.Degraded++
 			}
 		}
 		for _, inc := range e.incidents {

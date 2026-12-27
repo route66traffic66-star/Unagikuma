@@ -461,13 +461,15 @@ function AlertChannels({ channels, onSaved }) {
   return html`<div class="card"><div class="bd row small" style=${{ padding: 'var(--sp-3) var(--sp-4)' }}>
       <b>${t('ui.ch.alert_title')}</b>
       <span class="spacer ltr">${cur.channels.length ? cur.channels.join(cur.mode === 'all' ? ' + ' : ' → ') : html`<span class="warn-text">${t('ui.ch.alert_none')}</span>`}</span>
-      ${me.role === 'admin' && html`<button class="btn sm" onClick=${() => setForm({ channels: cur.channels.slice(), mode: cur.mode || 'fallback' })}>${t('ui.edit')}</button>`}</div>
+      ${me.role === 'admin' && html`<button class="btn sm" onClick=${() => setForm({ channels: cur.channels.slice(), mode: cur.mode || 'fallback', notify_degraded: cur.notify_degraded })}>${t('ui.edit')}</button>`}</div>
     ${form && html`<${Modal} title=${t('ui.ch.alert_title')} onClose=${() => setForm(null)}>
       <form class="form" onSubmit=${save}>
         <p class="small muted" style=${{ margin: 0 }}>${t('ui.ch.alert_intro')}</p>
         <${ChannelList} value=${form.channels} channels=${channels} onChange=${(v) => setForm({ ...form, channels: v })} />
         ${form.channels.length > 1 && html`<${Field} label=${t('ui.ch.alert_mode')}><select value=${form.mode} onChange=${(e) => setForm({ ...form, mode: e.target.value })}>
           <option value="fallback">${t('ui.ch.alert_mode.fallback')}</option><option value="all">${t('ui.ch.alert_mode.all')}</option></select><//>`}
+        ${form.channels.length > 0 && html`<div class="field"><label class="switch"><input type="checkbox" checked=${form.notify_degraded} onChange=${(e) => setForm({ ...form, notify_degraded: e.target.checked })} /> ${t('ui.ch.alert_slow')}</label>
+          <div class="hint">${t('ui.ch.alert_slow_hint')}</div></div>`}
         <div class="row"><div class="spacer"></div>
           <button type="button" class="btn" onClick=${() => setForm(null)}>${t('ui.cancel')}</button>
           <button class="btn primary" disabled=${busy}>${t('ui.save')}</button></div>

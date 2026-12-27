@@ -75,6 +75,8 @@ type rowJSON struct {
 	Region  string   `json:"region,omitempty"`
 	Mute    bool     `json:"mute,omitempty"`
 	SysChan bool     `json:"system_channel,omitempty"`
+	// NotifyDegraded: people are told when it stays slow or degraded.
+	NotifyDegraded bool `json:"notify_degraded,omitempty"`
 }
 
 type tagJSON struct {
@@ -180,7 +182,7 @@ func (s *Server) rowBase(r engine.MonitorRow, cfg *config.Config, incs map[int64
 		Tags: []tagJSON{}, Status: r.Status, StateType: "soft", Flags: []string{}, Reason: r.Reason, Detail: r.Detail,
 		Unknown: r.UnknownReason, Attempt: r.Attempt, MaxAttempts: r.Attempts,
 		LastCheck: tp(r.LastCheck), LastChange: tp(r.LastChange), NextCheck: tp(r.NextCheck), Disabled: r.Paused, Metrics: r.Metrics,
-		Value: r.Value, TLS: r.TLS,
+		Value: r.Value, TLS: r.TLS, NotifyDegraded: r.TellsDegraded,
 	}
 	out.SiteLocal = s.isSiteLocal(r.Name)
 	// Latency is only claimed once a check has actually measured it; a
@@ -235,6 +237,9 @@ func (s *Server) rowBase(r engine.MonitorRow, cfg *config.Config, incs map[int64
 			AckedBy: inc.State.AckedBy, SilencedUntil: tp(inc.State.SilencedUntil), OpenedAt: inc.State.OpenedAt}
 		if p := cfg.FindPolicy(inc.Policy); p != nil {
 			ib.NotifyMax = p.Max
+		}
+		if inc.Kind == engine.IncidentLow {
+			ib.NotifyMax = cfg.Tunables.Int("notify.degraded-max")
 		}
 		out.Incident = ib
 	}

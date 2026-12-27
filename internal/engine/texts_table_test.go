@@ -23,7 +23,7 @@ func TestEveryTextRenders(t *testing.T) {
 		"maint_start": {"work", now, 2}, "maint_end": {"work"},
 		"peer_unreachable_title": {"bj"}, "peer_unreachable": {"bj"},
 		"peer_seen": {"bj", "sh"}, "peer_lost": {"bj", "sh, hk"}, "peer_alone": {"bj"}, "peer_unknown": {"bj"},
-		"digest_back_title": {3}, "digest_mixed_title": {2, 3},
+		"digest_back_title": {3}, "digest_slow_title": {3}, "digest_mixed_title": {2, 3},
 		"minority_title": {}, "two_masters_title": {}, "two_masters": {"b", 2}, "minority": {1, 3, "a"},
 		"node_back": {"bj"}, "master_unreachable": {"m", now}, "storage_failing": {now, "disk full", 3},
 		"system_resolved": {"x"}, "system_resolved_abnormal_exit": {}, "system_title_abnormal_exit": {},

@@ -51,7 +51,7 @@ async function run(conf, body) {
     await page.reload(); // signed in now
     const step = async (name, f) => {
       if (failed > 2) return; // the rest would only wait for the same thing
-      try { await f(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message.split('\n').slice(0, 4).join('\n     ')); }
+      try { await f(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message.split('\n').slice(0, 14).join('\n     ')); }
     };
     await body({ page, step, dir });
     assert.deepEqual(broken, [], 'errors on the page');

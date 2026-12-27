@@ -86,6 +86,7 @@ const WIDTH = 390, HEIGHT = 844;
       const box = await page.locator('.modal').boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= WIDTH, 'the dialog is cut off');
       await page.keyboard.press('Escape');
+      await page.locator('.modal').waitFor({ state: 'detached' });
       await page.locator('.filters .chip', { hasText: 'OK' }).click();
       await page.waitForFunction(() => !document.querySelector('.mon-table tbody tr.critical'));
       await page.locator('.mon-head a[href="#/monitors/new"]').click(); // moved sideways into sight

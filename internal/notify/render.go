@@ -78,7 +78,7 @@ func render(m *Message) (title, body string) {
 // kindIcon is the mark at the start of a title.
 func kindIcon(m *Message) string {
 	icon := kindIcons[m.Kind]
-	if m.Priority == "low" && m.Kind != "RECOVERY" {
+	if (m.Priority == "low" || m.Kind == "DIGEST" && m.Status == "degraded") && m.Kind != "RECOVERY" {
 		icon = "🟡"
 	}
 	if (m.Kind == "SYSTEM" || m.Kind == "DIGEST") && m.Status == "ok" {
@@ -163,11 +163,20 @@ func renderMonitor(m *Message, icon, head string) (title, body string) {
 		if m.Body != "" {
 			lines = append(lines, sanitize(m.Body, detailCap))
 		}
-		lines = append(lines, i18n.N(lang, "msg.down_for", m.Count, "duration", i18n.Duration(m.Duration, lang), "count", m.Count))
+		lines = append(lines, overLine(m))
 	} else {
 		lines = append(lines, problemLines(m)...)
 	}
 	return title, strings.Join(append(lines, closingLines(m)...), "\n")
+}
+
+// overLine says how long it lasted: that it was down, or only slow.
+func overLine(m *Message) string {
+	key := "msg.down_for"
+	if m.Slow {
+		key = "msg.slow_for"
+	}
+	return i18n.N(m.Lang, key, m.Count, "duration", i18n.Duration(m.Duration, m.Lang), "count", m.Count)
 }
 
 // countNote is "(notification 1 of 3)".

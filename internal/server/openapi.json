@@ -2517,6 +2517,10 @@
             },
             "type": "array"
           },
+          "notify_degraded": {
+            "description": "People are told when it stays slow or degraded.",
+            "type": "boolean"
+          },
           "observations": {
             "oneOf": [
               {
@@ -3462,6 +3466,10 @@
                     },
                     "mode": {
                       "type": "string"
+                    },
+                    "notify_degraded": {
+                      "description": "Whether these channels are told of a service that is slow or degraded too.",
+                      "type": "boolean"
                     }
                   },
                   "type": "object"
@@ -3571,6 +3579,10 @@
                   },
                   "mode": {
                     "type": "string"
+                  },
+                  "notify_degraded": {
+                    "description": "Tell these channels of a service that is slow or degraded too; left out, the setting stays as it is.",
+                    "type": "boolean"
                   }
                 },
                 "type": "object"

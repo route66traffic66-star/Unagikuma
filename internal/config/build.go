@@ -54,7 +54,7 @@ var (
 var metaOpts = map[string]bool{"title": true, "description": true, "tags": true, "group": true, "device": true, "handler": true, "was": true}
 var paramOpts = map[string]bool{
 	"interval": true, "retry": true, "timeout": true, "attempts": true, "recover-attempts": true,
-	"degraded": true, "on-filtered": true,
+	"degraded": true, "notify-degraded": true, "on-filtered": true,
 	"scope": true, "policy": true, "disabled": true, "grace": true,
 	"parent": true, "nodes": true, "share": true, "region": true, "mute": true, "system-channel": true,
 }
@@ -854,6 +854,13 @@ func (o *monOpts) common() {
 	o.dur("degraded", &m.Degraded, false)
 	if m.Degraded > 0 {
 		b.within(o.pos("degraded"), "degraded", m.Degraded, time.Millisecond, maxTimeout)
+	}
+	if v, ok := m.Opts["notify-degraded"]; ok {
+		on, err := parseBoolOpt(v)
+		if err != nil {
+			b.errf(o.pos("notify-degraded"), "invalid_value", "notify-degraded: %v", err)
+		}
+		m.NotifyDegraded = map[bool]string{true: "yes", false: "no"}[on]
 	}
 	o.num("cert-days", &m.CertDays, 0, 3650)
 	o.num("cert-critical-days", &m.CertCritical, 0, 3650)
