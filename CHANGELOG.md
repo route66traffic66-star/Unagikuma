@@ -6,7 +6,6 @@ Fixes of what a full test of v3.10.1 found.
 
 **Upgrading**
 - If you imported monitors from Uptime Kuma, Gatus or Nagios that look for a text that must *not* appear, check them: earlier versions wrote them as `keyword=X absent=yes`, which means the opposite. The file is not changed by itself. The console shows a notice, `unagikuma check` and the configuration page name each line, and the fix is `absent=X` in place of both options. Importing again also brings them in correctly, as copies that are paused.
-- An outage of the monitoring host's own network is told afterwards from two minutes on; it was five. `localnet.notify-after=5m` brings the old limit back.
 
 **Fixed**
 - Import: a text that must not appear was turned into one that must. It concerned inverted keywords of Uptime Kuma, `[BODY] != pat(*X*)` of Gatus and `--invert-regex` of Nagios: the healthy page was reported as down and the broken one was not. A Nagios pattern that cannot be carried is named in the report. Two checks of one address that look for different texts are no longer merged into one.

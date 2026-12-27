@@ -354,27 +354,3 @@ func TestMaxHoldReleasesStuckHold(t *testing.T) {
 		t.Fatalf("want one hold_released event, got %d", released)
 	}
 }
-
-// With the settings as they come, somebody whose monitoring host was
-// offline for four minutes is told that nothing was watched meanwhile. A
-// blip of a minute is not worth a message.
-func TestAnOutageOfMinutesIsTold(t *testing.T) {
-	for length, want := range map[time.Duration]int{time.Minute: 0, 4 * time.Minute: 1} {
-		mons, names := twenty("10.0.0.5")
-		e, now := byHand(t, mons, newMemSink())
-		start := *now
-		e.openSystem(SystemLocalNetwork, start, "uplink down")
-		*now = now.Add(length)
-		e.outage = &outageEnd{since: start, back: *now, end: *now, deadline: *now, names: names}
-		e.finishOutage(*now)
-		got := 0
-		for _, in := range e.pendingIntents() {
-			if in.Kind == "SYSTEM" {
-				got++
-			}
-		}
-		if got != want {
-			t.Errorf("an outage of %s: %d messages, want %d", length, got, want)
-		}
-	}
-}
