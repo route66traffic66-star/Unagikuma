@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -15,11 +16,52 @@ import (
 // not answer are not grouped by address block: a block says nothing
 // certain about which switch or link failed.
 
-// digestPart is one cause in a digest.
-type digestPart struct {
-	cause string // service | dns
-	lines []string
-	ids   []int64
+// queuedSince is when a notice began to wait for its turn. What it waited
+// before that was on purpose: for the rest of its machine, or for delay=.
+func (in *Intent) queuedSince() time.Time {
+	t := in.CreatedAt
+	for _, o := range []time.Time{in.DueAt, in.ready} {
+		if o.After(t) {
+			t = o
+		}
+	}
+	return t
+}
+
+// says names the monitors a notice counts as failing and as fine again.
+func (in *Intent) says() (down, back []string) {
+	switch {
+	case in.down != nil || in.back != nil:
+		return in.down, in.back
+	case in.Message.Group != nil: // after a restart: those the message names
+		return in.Message.Group.Counted(in.Kind)
+	case NoticeKind(in.Kind) == NoticeRecovery:
+		return nil, in.monitors()
+	}
+	return in.monitors(), nil
+}
+
+// standing says which monitors fail after all the notices of q, in the
+// order they were queued: the last one about a monitor counts.
+func standing(q []*Intent) (failing map[string]bool, down, back int) {
+	failing = map[string]bool{}
+	for _, in := range q {
+		d, b := in.says()
+		for _, m := range d {
+			failing[m] = true
+		}
+		for _, m := range b {
+			failing[m] = false
+		}
+	}
+	for _, f := range failing {
+		if f {
+			down++
+		} else {
+			back++
+		}
+	}
+	return failing, down, back
 }
 
 // classify splits the notices of a digest into service problems and the
@@ -27,52 +69,66 @@ type digestPart struct {
 // together (notify.group-min or more). Targets that do not answer are not
 // grouped by address: an address block says nothing certain about a
 // switch or a link.
-func (e *Engine) classify(q []*Intent) (service digestPart, network []digestPart) {
-	min := max(2, e.cfg.Tunables.Int("notify.group-min"))
-	service.cause = "service"
-	dns := &digestPart{cause: "dns"}
+func (e *Engine) classify(q []*Intent) (service, dns []*Intent) {
 	for _, in := range q {
-		line := digestLine(in)
-		var ids []int64
-		if NoticeKind(in.Kind) != NoticeRecovery {
-			ids = in.about()
-		}
 		rt := e.states[in.Message.Monitor]
-		switch {
-		case rt == nil || NoticeKind(in.Kind) == NoticeRecovery:
-		case rt.LastReason == probe.ReasonDNSResolve:
-			dns.lines, dns.ids = append(dns.lines, line), append(dns.ids, ids...)
-			continue
+		if rt != nil && NoticeKind(in.Kind) != NoticeRecovery && rt.LastReason == probe.ReasonDNSResolve {
+			dns = append(dns, in)
+		} else {
+			service = append(service, in)
 		}
-		service.lines, service.ids = append(service.lines, line), append(service.ids, ids...)
 	}
-	if len(dns.lines) >= min {
-		network = append(network, *dns)
-	} else {
-		service.lines, service.ids = append(service.lines, dns.lines...), append(service.ids, dns.ids...)
+	if len(dns) < max(2, e.cfg.Tunables.Int("notify.group-min")) {
+		return q, nil
 	}
-	return service, network
+	return service, dns
 }
 
-// networkBody describes the network causes of a digest.
-func (e *Engine) networkBody(parts []digestPart) string {
-	var b strings.Builder
-	for i, p := range parts {
-		if i > 0 {
-			b.WriteString("\n\n")
+// summary is what a digest says of the services in q. The title counts
+// services, not notices, and says whether they fail or are fine again: a
+// summary of recoveries that asks to act now sends people looking for a
+// failure that is over. What still fails comes first.
+func (e *Engine) summary(q []*Intent) (title, status string, lines []string) {
+	failing, down, back := standing(q)
+	var over []string
+	for _, in := range q {
+		about, _ := in.says()
+		if slices.ContainsFunc(about, func(m string) bool { return failing[m] }) || len(in.monitors()) == 0 {
+			lines = append(lines, digestLine(in))
+		} else {
+			over = append(over, digestLine(in))
 		}
-		b.WriteString(e.text("digest_dns", len(p.lines)))
-		b.WriteString("\n" + strings.Join(p.lines, "\n"))
 	}
-	return b.String()
+	lines = append(lines, over...)
+	switch {
+	case down > 0 && back > 0:
+		title = e.text("digest_mixed_title", down, back)
+	case back > 0:
+		title, status = e.text("digest_back_title", back), StatusOK
+	default:
+		title = e.text("digest_service_title", max(down, len(lines)))
+	}
+	return title, status, lines
 }
 
-func partsLen(parts []digestPart) int {
-	n := 0
-	for _, p := range parts {
-		n += len(p.lines)
+// dnsSummary describes names that fail to resolve together.
+func (e *Engine) dnsSummary(q []*Intent) (title, body string) {
+	_, n, _ := standing(q)
+	lines := make([]string, len(q))
+	for i, in := range q {
+		lines[i] = digestLine(in)
 	}
-	return n
+	return e.text("digest_network_title", n), e.text("digest_dns", n) + "\n" + strings.Join(lines, "\n")
+}
+
+// failuresIn lists the incidents whose failure the notices tell.
+func failuresIn(q []*Intent) (ids []int64) {
+	for _, in := range q {
+		if NoticeKind(in.Kind) != NoticeRecovery {
+			ids = append(ids, in.about()...)
+		}
+	}
+	return ids
 }
 
 // digestLine is one merged notice as people read it: what happened to

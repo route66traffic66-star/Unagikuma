@@ -154,9 +154,13 @@ type Intent struct {
 	obs *obsFetch
 	// held is since when the notice waits for the rest of its machine
 	// (zero: it may be sent); redo asks for its message to be written
-	// again before it is sent (see alertgroup.go).
-	held time.Time
-	redo bool
+	// again before it is sent (see alertgroup.go). ready is when a held
+	// notice was let go: until then it waited on purpose, not in a queue.
+	held, ready time.Time
+	redo        bool
+	// down and back are the monitors a message about several counts as
+	// failing and as fine again, all of them (the message names some).
+	down, back []string
 }
 
 // DeliveryRecord is one row of the notification log.

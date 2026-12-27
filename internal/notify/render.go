@@ -81,8 +81,8 @@ func kindIcon(m *Message) string {
 	if m.Priority == "low" && m.Kind != "RECOVERY" {
 		icon = "🟡"
 	}
-	if m.Kind == "SYSTEM" && m.Status == "ok" {
-		icon = kindIcons["RECOVERY"] // a system problem that is over
+	if (m.Kind == "SYSTEM" || m.Kind == "DIGEST") && m.Status == "ok" {
+		icon = kindIcons["RECOVERY"] // a system problem that is over, a summary of recoveries only
 	}
 	return icon
 }

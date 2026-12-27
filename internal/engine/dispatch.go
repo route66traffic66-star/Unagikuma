@@ -411,11 +411,11 @@ func (e *Engine) takeUnsent(since time.Time) string {
 	return strings.Join(items, "; ")
 }
 
-// digest queues one summary notice standing for the incidents ids; chain
+// digest queues one summary notice standing for the notices q; chain
 // replaces the policy's channels (all of them notified) when set.
-func (e *Engine) digest(pol string, chain []string, title, body string, ids []int64, now time.Time) {
-	d := &Intent{Kind: "DIGEST", Policy: pol, CreatedAt: now, DueAt: now, Chain: chain, Covers: ids,
-		Message: notify.Message{Kind: "DIGEST", Priority: "high", Title: title, Body: body, Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang}}
+func (e *Engine) digest(pol string, chain []string, title, status, body string, q []*Intent, now time.Time) {
+	d := &Intent{Kind: "DIGEST", Policy: pol, CreatedAt: now, DueAt: now, Chain: chain, Covers: failuresIn(q),
+		Message: notify.Message{Kind: "DIGEST", Priority: "high", Status: status, Title: title, Body: body, Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang}}
 	e.enqueue(d)
 }
 
@@ -446,7 +446,7 @@ func (e *Engine) credit(in *Intent) {
 }
 
 // coalesce applies storm control: when a policy's queue of undelivered
-// notices grows past notify.coalesce-queue, or its oldest has waited longer
+// notices grows past notify.coalesce-queue, or one has been in it for longer
 // than notify.coalesce-wait, the queued notices are replaced by one digest.
 func (e *Engine) coalesce(now time.Time) {
 	if len(e.localnet.Active()) > 0 {
@@ -463,10 +463,14 @@ func (e *Engine) coalesce(now time.Time) {
 		byPolicy[in.Policy] = append(byPolicy[in.Policy], in)
 	}
 	for pol, q := range byPolicy {
-		if len(q) <= maxQ && now.Sub(q[0].CreatedAt) <= maxWait {
+		slices.SortStableFunc(q, func(a, b *Intent) int { return a.queuedSince().Compare(b.queuedSince()) })
+		if len(q) <= maxQ && now.Sub(q[0].queuedSince()) <= maxWait {
 			continue
 		}
 		for _, in := range q {
+			if in.redo {
+				e.retell(in, now)
+			}
 			e.saved(CounterOutageMerged, in.Message.Monitor, 1)
 			in.State, in.UpdatedAt = IntentMerged, now
 			_ = e.deps.Sink.SaveIntent(in)
@@ -475,26 +479,25 @@ func (e *Engine) coalesce(now time.Time) {
 		}
 		// Services first and urgent; network causes said as such, to the
 		// network team when the policy names one (network=).
-		service, network := e.classify(q)
-		var netIDs []int64
-		for _, p := range network {
-			netIDs = append(netIDs, p.ids...)
+		service, dns := e.classify(q)
+		title, status, lines := e.summary(service)
+		body := e.text("digest_body", lines, e.cfg.BaseURL)
+		if len(dns) == 0 {
+			e.digest(pol, nil, title, status, body, q, now)
+			continue
 		}
-		netTitle, netBody := e.text("digest_network_title", partsLen(network)), e.networkBody(network)
-		svcTitle := e.text("digest_service_title", len(service.lines))
-		svcBody := e.text("digest_body", service.lines, e.cfg.BaseURL)
+		netTitle, netBody := e.dnsSummary(dns)
+		netChain := e.policy(pol).Network
 		switch {
-		case len(network) == 0:
-			e.digest(pol, nil, svcTitle, svcBody, service.ids, now)
-		case len(e.policy(pol).Network) > 0:
-			if len(service.lines) > 0 {
-				e.digest(pol, nil, svcTitle, svcBody, service.ids, now)
-			}
-			e.digest(pol, e.policy(pol).Network, netTitle, netBody, netIDs, now)
-		case len(service.lines) > 0:
-			e.digest(pol, nil, svcTitle, svcBody+"\n\n"+netBody, append(service.ids, netIDs...), now)
+		case len(service) == 0:
+			e.digest(pol, netChain, netTitle, "", netBody, dns, now)
+		case len(netChain) > 0:
+			e.digest(pol, nil, title, status, body, service, now)
+			e.digest(pol, netChain, netTitle, "", netBody, dns, now)
+		case status == StatusOK: // the names are the only failure
+			e.digest(pol, nil, netTitle, "", netBody+"\n\n"+body, q, now)
 		default:
-			e.digest(pol, nil, netTitle, netBody, netIDs, now)
+			e.digest(pol, nil, title, status, body+"\n\n"+netBody, q, now)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,134 @@ func TestDigestTellsNetworkFromServices(t *testing.T) {
 		if strings.Index(svc.Message.Body, "shop") > strings.Index(svc.Message.Body, "DNS") && !withNetwork {
 			t.Errorf("services must come first: %q", svc.Message.Body)
 		}
+	}
+}
+
+// digestsOf are the summaries that wait to be sent.
+func digestsOf(e *Engine) (out []*Intent) {
+	for _, in := range e.pendingIntents() {
+		if in.Kind == "DIGEST" {
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
+// toldAll delivers what waits, as a channel that works would.
+func toldAll(e *Engine) {
+	e.releaseGroups(e.now())
+	for _, in := range e.pendingIntents() {
+		if in.held.IsZero() {
+			e.credit(in)
+			delete(e.intents, in.ID)
+		}
+	}
+}
+
+// A summary of services that are fine again says so. Its title asked to
+// act now, and counted messages where people read services.
+func TestDigestOfRecoveriesIsNoAlarm(t *testing.T) {
+	var mons []MonitorSpec
+	var names []string
+	for i := range 14 { // each on a machine of its own
+		names = append(names, fmt.Sprintf("web%02d", i))
+		mons = append(mons, svcOn(names[i], fmt.Sprintf("10.0.%d.5:80", i)))
+	}
+	db, dbs := twenty("10.9.9.9") // 20 services on one machine
+	mons = append(mons, db...)
+
+	e, now := byHand(t, mons, newMemSink())
+	for _, n := range names { // told one by one
+		failNow(e, n)
+		toldAll(e)
+		*now = now.Add(time.Minute)
+	}
+	failNow(e, dbs...)
+	toldAll(e)
+	*now = now.Add(5 * time.Minute)
+
+	backNow(e, names...)
+	backNow(e, dbs...)
+	e.releaseGroups(e.now())
+	e.coalesce(e.now())
+	d := onlyIntent(t, e)
+	title, body := notify.Render(&d.Message)
+	if d.Kind != "DIGEST" || strings.Contains(title, "failing") || strings.Contains(title, "act now") || !strings.Contains(title, "34") || !strings.HasPrefix(title, "🟢") {
+		t.Fatalf("34 services are back, and the title is %q", title)
+	}
+	for _, want := range append([]string{"all 20 services are back"}, names...) {
+		if !strings.Contains(body, want) {
+			t.Errorf("%q is not in the summary:\n%s", want, body)
+		}
+	}
+	if len(d.Covers) != 0 {
+		t.Errorf("a summary of recoveries counts as telling the failures %v", d.Covers)
+	}
+}
+
+// Failures and recoveries in one queue: the title counts both, a service
+// counts once with the last thing said of it, and what fails comes first.
+func TestDigestOfBothCountsEach(t *testing.T) {
+	var mons []MonitorSpec
+	var names []string
+	for i := range 16 {
+		names = append(names, fmt.Sprintf("web%02d", i))
+		mons = append(mons, svcOn(names[i], fmt.Sprintf("10.0.%d.5:80", i)))
+	}
+	db, dbs := twenty("10.9.9.9")
+	mons = append(mons, db...)
+	e, now := byHand(t, mons, newMemSink())
+	for _, n := range names[:12] {
+		failNow(e, n)
+		toldAll(e)
+		*now = now.Add(time.Minute)
+	}
+	backNow(e, names[:12]...)
+	e.releaseGroups(e.now())
+	*now = now.Add(time.Second)
+	failNow(e, dbs...) // 20 services in one message
+	e.releaseGroups(e.now().Add(time.Hour))
+	*now = now.Add(time.Second)
+	e.coalesce(e.now())
+	d := onlyIntent(t, e)
+	title, body := notify.Render(&d.Message)
+	if !strings.Contains(title, "failing: 20") || !strings.Contains(title, "back to normal: 12") || !strings.Contains(title, "act now") || strings.HasPrefix(title, "🟢") {
+		t.Fatalf("20 fail and 12 are back: %q", title)
+	}
+	if down, back := strings.Index(body, "20 services"), strings.Index(body, names[0]); down < 0 || back < down {
+		t.Errorf("what fails comes first:\n%s", body)
+	}
+	if len(d.Covers) != 20 {
+		t.Errorf("the summary stands for %d failures, want 20", len(d.Covers))
+	}
+}
+
+// A recovery that was kept back on purpose, for the rest of its group, is
+// told as it is when the last service is back. Its age is no queue.
+func TestHeldRecoveryIsToldAsItIs(t *testing.T) {
+	mons, names := twenty("10.0.0.5")
+	e, now := byHand(t, mons, newMemSink())
+	failNow(e, names...)
+	toldAll(e)
+	*now = now.Add(10 * time.Minute)
+	backNow(e, names[0])
+	*now = now.Add(time.Minute)
+	toldAll(e) // a part is back: said once
+	backNow(e, names[1:10]...)
+	e.releaseGroups(e.now()) // kept for notify.group-interval
+	*now = now.Add(4 * time.Minute)
+	backNow(e, names[10:]...)
+	e.releaseGroups(e.now())
+	e.coalesce(e.now())
+	in := onlyIntent(t, e)
+	if title, _ := notify.Render(&in.Message); in.Kind != "RECOVERY" || !strings.HasPrefix(title, "🟢") || !strings.Contains(title, "services are back") {
+		t.Fatalf("%s %q", in.Kind, title)
+	}
+	// Left in the queue for longer than notify.coalesce-wait, it is one.
+	*now = now.Add(3 * time.Minute)
+	e.coalesce(e.now())
+	if d := digestsOf(e); len(d) != 1 || d[0].Message.Status != StatusOK {
+		t.Fatalf("a recovery that waits in the queue: %+v", d)
 	}
 }
 

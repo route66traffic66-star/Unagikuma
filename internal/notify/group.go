@@ -73,6 +73,28 @@ func (g *Group) count() (down, back int) {
 	return down, back
 }
 
+// Counted names the monitors the title of the group counts as failing and
+// those it counts as back.
+func (g *Group) Counted(kind string) (down, back []string) {
+	for _, h := range g.Hosts {
+		for _, it := range h.Down {
+			down = append(down, it.Monitor)
+		}
+		for _, it := range h.Back {
+			back = append(back, it.Monitor)
+		}
+	}
+	if kind == "RECOVERY" {
+		return nil, back
+	}
+	if len(g.Hosts) == 1 && len(back) == 0 && g.Hosts[0].down()+g.Hosts[0].pending() >= g.Hosts[0].Total {
+		for _, it := range g.Hosts[0].Pending {
+			down = append(down, it.Monitor)
+		}
+	}
+	return down, back
+}
+
 // Monitors names every monitor of the group.
 func (g *Group) Monitors() []string {
 	var out []string

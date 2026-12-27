@@ -184,14 +184,14 @@ func (e *Engine) releaseGroups(now time.Time) {
 		return
 	}
 	v := e.groupsNow()
-	units := e.heldUnits(v)
+	units := e.heldUnits(v, now)
 	fresh := map[groupFor][]*unit{}
 	var order []groupFor
 	var over []string
 	for _, u := range units {
 		switch {
 		case u.group == "" && u.class != classProblem:
-			letGo(u.ins) // told on its own, it ends on its own
+			letGo(u.ins, now) // told on its own, it ends on its own
 		case u.group == "":
 			if now.Sub(u.oldest()) >= e.groupWait() || !e.openQuestions(u, now) {
 				if fresh[u.groupFor] == nil {
@@ -230,15 +230,15 @@ func (e *Engine) releaseGroups(now time.Time) {
 	}
 }
 
-func letGo(ins []*Intent) {
+func letGo(ins []*Intent, now time.Time) {
 	for _, in := range ins {
-		in.held = time.Time{}
+		in.held, in.ready = time.Time{}, now
 	}
 }
 
 // heldUnits sorts the held notices by what may become one message, oldest
 // first.
-func (e *Engine) heldUnits(v *groupView) []*unit {
+func (e *Engine) heldUnits(v *groupView, now time.Time) []*unit {
 	type key struct {
 		groupFor
 		class          noticeClass
@@ -252,7 +252,7 @@ func (e *Engine) heldUnits(v *groupView) []*unit {
 		}
 		inc := e.incidents[in.IncidentID]
 		if inc == nil {
-			in.held = time.Time{}
+			letGo([]*Intent{in}, now)
 			continue
 		}
 		k := key{groupFor: groupFor{in.Policy, strings.Join(in.Chain, "\x00"), inc.State.Low}, class: classOfNotice(in.Kind)}
@@ -503,7 +503,7 @@ func (e *Engine) tellGroup(u *unit, down []*Incident, now time.Time) {
 	alone := e.describe(in, incs, down, now)
 	if alone && u.group == "" {
 		// One service, and nothing else of its machine: its own message.
-		letGo(u.ins)
+		letGo(u.ins, now)
 		return
 	}
 	t := e.told[group]
@@ -688,6 +688,7 @@ func (e *Engine) describe(in *Intent, incs, down []*Incident, now time.Time) (al
 	if u := strings.TrimRight(e.cfg.BaseURL, "/"); u != "" {
 		msg.DetailURL = u + "/#/problems"
 	}
+	in.down, in.back = group.Counted(in.Kind)
 	group.Trim(maxNamed)
 	msg.Title = notify.GroupTitle(msg)
 	in.obs = e.groupFetch(in.monitors(), incs, back)
@@ -769,7 +770,7 @@ func (e *Engine) withdraw(inc *Incident, state string, sent bool, now time.Time)
 // retell writes a waiting message again after some of its services came
 // back before it was sent.
 func (e *Engine) retell(in *Intent, now time.Time) {
-	in.redo = false
+	in.redo, in.down, in.back = false, nil, nil
 	var incs []*Incident
 	for _, id := range in.about() {
 		if inc := e.incidents[id]; inc != nil {
