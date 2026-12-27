@@ -245,3 +245,15 @@ func TestGatewayMonitorWaitsForAnAnswer(t *testing.T) {
 		t.Fatal("removed when the gateway went down")
 	}
 }
+
+// The engine is told which pings are the gateway's own, so that it can take
+// a silent gateway that passes traffic for a working one.
+func TestTheEngineKnowsAGatewayMonitor(t *testing.T) {
+	a, _, _, _ := newApp(t, "$FILE revision=2026010101\nlan-gateway IN PING 192.168.1.1\ninternet-gateway IN HTTP http://192.168.1.2/\nrouter IN PING 192.168.1.1 share=yes\n")
+	defer a.store.Close()
+	for _, m := range a.engineConfig(a.applied.Load()).Monitors {
+		if m.Gateway != (m.Name == "lan-gateway") {
+			t.Errorf("%s: Gateway %v", m.Name, m.Gateway)
+		}
+	}
+}

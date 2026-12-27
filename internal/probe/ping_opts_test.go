@@ -107,3 +107,15 @@ func TestPingLiveSource(t *testing.T) {
 		t.Errorf("a source this machine does not have: %+v", r)
 	}
 }
+
+// "Unreachable" from the address that was pinged comes from a machine that
+// runs; from any other address it is a router saying that nobody is there.
+func TestPingRefusedByTheAddressItself(t *testing.T) {
+	for from, want := range map[string]bool{"192.0.2.1": true, "198.51.100.254": false} {
+		pg := &pinger{ip: netip.MustParseAddr("192.0.2.1"), proto: 1, reply: icmp.Type(ipv4.ICMPTypeEchoReply), nonce: []byte("\x00\x00\x00\x01abcdefghijklmnop"), sent: map[int]time.Time{1: time.Now()}}
+		pg.message(&icmp.Message{Type: ipv4.ICMPTypeDestinationUnreachable, Code: 1, Body: &icmp.DstUnreach{Data: pg.nonce}}, &net.IPAddr{IP: net.ParseIP(from)})
+		if pg.unreachable == "" || pg.refused != want {
+			t.Errorf("from %s: %q, refused %v, want %v", from, pg.unreachable, pg.refused, want)
+		}
+	}
+}

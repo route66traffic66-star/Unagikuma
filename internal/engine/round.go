@@ -181,7 +181,7 @@ func (e *Engine) startRound(name string, m *MonitorSpec, rt *monRuntime, now tim
 		gateTimeout: e.cfg.Tunables.Duration("localnet.gate-timeout"),
 		gateTTL:     e.cfg.Tunables.Duration("localnet.gate-cache"),
 	}
-	if rt.State.HardOnFail(max(1, m.Attempts)) && e.localnet.cfg.Enabled && !e.localnet.Released() && rt.Scope != netscope.LAN {
+	if rt.State.HardOnFail(max(1, m.Attempts)) && e.localnet.cfg.Enabled && !e.localnet.Released() && (rt.Scope != netscope.LAN || m.Gateway) {
 		job.targets = e.localnet.GateTargets(famOr(rt.Family), rt.Domain, e.cfg.Tunables.Int("localnet.gate-hosts"), now)
 		job.refs = referenceTargets(e.localnet.cfg.References, famOr(rt.Family))
 	}

@@ -544,6 +544,23 @@ func (d *LocalNet) evalGateway(fam Family, s *famState, now time.Time) []LocalNe
 	return nil
 }
 
+// GatewayWorks reports whether traffic passes through the gateway although
+// it does not answer a ping sent at since. dead says that a self-check made
+// after that reached nothing on the internet: on a host that has internet,
+// older answers no longer count then.
+func (d *LocalNet) GatewayWorks(fam Family, since time.Time, dead bool, now time.Time) bool {
+	s := d.fam[fam]
+	switch {
+	case s == nil || s.lastReachRouted.IsZero():
+		return false
+	case !s.lastReachRouted.Before(since):
+		return true
+	case dead && !s.lastReachWAN.IsZero():
+		return false
+	}
+	return now.Sub(s.lastReachRouted) <= d.cfg.Window
+}
+
 func (d *LocalNet) evalUplink(fam Family, s *famState, now time.Time) []LocalNetEvent {
 	if s.gateway != nil && s.uplink == nil {
 		return nil // the router is down: that anomaly already covers wan

@@ -254,6 +254,7 @@ func pingOnce(ctx context.Context, s Spec, o opts, ip netip.Addr) Result {
 		}
 	}
 	r := pingVerdict(pg.rtts, count, pg.unreachable, o)
+	r.Alive = r.Vote == VoteFail && pg.refused
 	r.Evidence = newEvidence(peer, lastReq, nil)
 	return r
 }
@@ -270,6 +271,7 @@ type pinger struct {
 	sent        map[int]time.Time // sequence → sent at, until answered
 	rtts        []time.Duration   // in arrival order
 	unreachable string
+	refused     bool // the unreachable came from the address itself
 	buf         []byte
 	echoTimeout time.Duration // a reply later than this counts as lost (0: no limit)
 }
@@ -328,6 +330,7 @@ func (pg *pinger) message(m *icmp.Message, from net.Addr) {
 	case *icmp.DstUnreach:
 		if len(body.Data) > 0 && pg.quotes(body.Data) {
 			pg.unreachable = fmt.Sprintf("ICMP destination unreachable (code %d) from %v", m.Code, from)
+			pg.refused = pg.refused || sameHost(from, pg.ip)
 		}
 	}
 }

@@ -151,6 +151,10 @@ type Result struct {
 	Evidence *Evidence          `json:"evidence,omitempty"`
 	TLS      *TLSInfo           `json:"tls,omitempty"` // set when the check made a TLS handshake
 
+	// Alive: a ping that failed, refused by the address itself: an ICMP
+	// error that came from it and not from a router on the way.
+	Alive bool `json:"alive,omitempty"`
+
 	refused bool // the service turned the login down (see loginGuard)
 	// idle: the server answers and cannot take the message at the moment
 	// (a Kafka broker that leads no partition); another one may.

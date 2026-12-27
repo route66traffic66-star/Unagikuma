@@ -29,7 +29,14 @@ func (e *Engine) onResult(rr roundResult) {
 	if !rr.push {
 		rr.res = e.applyValues(m, rr.res, rr.end)
 	}
+	dead := rr.gateLocal
+	if m.Gateway && rt.Scope == netscope.LAN {
+		rr.gateLocal = false // the check asks whether it works, not whether to hold a failure back
+	}
 	nv := e.judgeLocal(rt, m.Scope, m.Probe, rr)
+	if m.Gateway && nv.Vote == probe.VoteFail && probe.NetworkClass(nv.Reason) {
+		e.gatewayWorks(rt, &nv, &rr, dead)
+	}
 	e.judge(m, rt, nv, rr.res, rr.end, rr.due, rr.push)
 }
 
@@ -78,6 +85,22 @@ func (e *Engine) judgeLocal(rt *monRuntime, scope netscope.Scope, spec probe.Spe
 		}
 	}
 	return NodeVote{Node: e.self, Online: true, Present: true, Vote: vote, Reason: reason, Excluded: excluded}
+}
+
+// gatewayWorks turns a gateway's silence into a success when it is known to
+// work: traffic passes through it, or it refused the ping itself. Many
+// routers and most clouds stop answering pings one day, and nobody asked to
+// be told that.
+func (e *Engine) gatewayWorks(rt *monRuntime, nv *NodeVote, rr *roundResult, dead bool) {
+	detail := "does not answer ping, but traffic passes through it"
+	if !e.localnet.GatewayWorks(famOr(rt.Family), rr.start, dead, e.now()) {
+		if !rr.res.Alive {
+			return
+		}
+		detail = "refuses ping, which shows that it is there"
+	}
+	nv.Vote, nv.Reason = probe.VoteOK, probe.ReasonOK
+	rr.res.Vote, rr.res.Reason, rr.res.Detail, rr.res.Degraded = probe.VoteOK, probe.ReasonOK, detail, false
 }
 
 // judge drives only this site's state machine, incidents and evidence.

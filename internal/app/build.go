@@ -266,6 +266,7 @@ func monitorSpec(m *config.Monitor, cfg *config.Config, resolve func(string) (st
 		Interval: m.Interval, Retry: m.Retry, Attempts: m.Attempts, RecoverAttempts: m.RecoverAttempts,
 		SlowAfter: m.Degraded, Paused: m.Disabled, DefHash: m.DefHash, Parents: m.Parents,
 		Host: m.HostKey(), Address: m.Host(), Device: m.Device, Area: m.Area, Ping: m.Type == "PING",
+		Gateway: m.Type == "PING" && engine.SystemMonitors[m.Name],
 		Handler: m.Opts["handler"],
 	}
 	if clustered && m.Type != "PUSH" && m.Type != "COMPOSITE" {

@@ -34,6 +34,10 @@ type MonitorSpec struct {
 	Handler string
 	Depth   string // L0..L3 as advertised
 	Policy  string // notification policy ("" = default)
+	// Gateway marks a gateway the installation watches by itself. It is
+	// there to say whether traffic gets out, so its silence to a ping is no
+	// failure while traffic does (see gatewayWorks).
+	Gateway bool
 
 	Interval        time.Duration
 	Retry           time.Duration // interval while SOFT failing
