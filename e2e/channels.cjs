@@ -50,6 +50,17 @@ const CONF = '$FILE revision=2026010101 interval=1m\n$SET engine.first-round-del
       return b;
     };
 
+    await step('a link that says "Add a channel" opens the form', async () => {
+      await page.goto(base + '/#/alerts/channels/new');
+      await form.waitFor();
+      assert.equal(await form.locator('select').first().inputValue(), 'email', 'the first kind for a reader of English');
+      await page.keyboard.press('Escape');
+      await form.waitFor({ state: 'detached' });
+      assert.equal(await page.evaluate(() => location.hash), '#/alerts/channels');
+      await page.reload();
+      await page.waitForSelector('.tbl');
+      assert.equal(await form.count(), 0, 'closed, it came back');
+    });
     await step('what must be filled in comes first, the rest is closed', async () => {
       await add('webhook:ntfy', 'x1');
       const req = await form.locator('.field input, .field select, .field textarea').evaluateAll((els) => els.filter((e) => e.offsetParent && !e.closest('.two')).map((e) => e.required));

@@ -74,7 +74,7 @@ export function HealthCard({ health, dns, class: cls }) {
 
 function Channels({ channels, alerting }) {
   if (!channels.length) {
-    return html`<${Empty} title=${t('ui.ov.no_channels')}><p>${t('ui.ov.no_channels_hint')}</p><a class="btn primary" href="#/alerts/channels">${t('ui.ov.add_channel')}</a><//>`;
+    return html`<${Empty} title=${t('ui.ov.no_channels')}><p>${t('ui.ov.no_channels_hint')}</p><a class="btn primary" href="#/alerts/channels/new">${t('ui.ov.add_channel')}</a><//>`;
   }
   return html`<table class="tbl">
     <thead><tr><th>${t('ui.channel')}</th><th class="right">${t('ui.ov.sent24h')}</th><th class="right">${t('ui.ov.success')}</th></tr></thead>
@@ -512,10 +512,10 @@ function Onboarding({ d, reload }) {
         ${errs.map(e => html`<div class="banner error small">${t('ui.quick.line', { line: e.line })}: ${e.msg}</div>`)}
         <div class="row"><button class="btn primary" disabled=${busy || !text.trim()} onClick=${add}>${t('ui.ob.add')}</button>
           <a class="btn" href="#/config/import">${t('ui.ob.import')}</a></div></div>`)}
-      ${step(1, t('ui.ob.s2'), t('ui.ob.s2_hint'), html`<a class="btn sm primary" href="#/alerts/channels">${t('ui.ov.add_channel')}</a>`)}
+      ${step(1, t('ui.ob.s2'), t('ui.ob.s2_hint'), html`<a class="btn sm primary" href="#/alerts/channels/new">${t('ui.ov.add_channel')}</a>`)}
       ${step(2, t('ui.ob.s3'), t('ui.ob.s3_hint'), steps[1]
         ? html`<a class="btn sm" href="#/alerts/channels">${t('ui.ob.policy')}</a>`
-        : html`<a class="btn sm" href="#/alerts/channels">${t('ui.ob.channel_first')}</a>`)}
+        : html`<a class="btn sm" href="#/alerts/channels/new">${t('ui.ob.channel_first')}</a>`)}
       ${step(3, t('ui.ob.s4'), t('ui.ob.s4_hint'), html`<a class="btn sm" href="#/alerts/contacts">${t('ui.ob.contacts')}</a>`)}
       ${step(4, t('ui.ob.s5'), t('ui.ob.s5_hint'), html`<a class="btn sm" href="#/notices/pages">${t('ui.ob.announce')}</a>`)}
     </div>

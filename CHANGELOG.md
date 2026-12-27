@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Fixes of what a full test of v3.10.1 found.
+
+**Upgrading**
+- If you imported monitors from Uptime Kuma, Gatus or Nagios that look for a text that must *not* appear, check them: earlier versions wrote them as `keyword=X absent=yes`, which means the opposite. The file is not changed by itself. The console shows a notice, `unagikuma check` and the configuration page name each line, and the fix is `absent=X` in place of both options. Importing again also brings them in correctly, as copies that are paused.
+- An outage of the monitoring host's own network is told afterwards from two minutes on; it was five. `localnet.notify-after=5m` brings the old limit back.
+
+**Fixed**
+- Import: a text that must not appear was turned into one that must. It concerned inverted keywords of Uptime Kuma, `[BODY] != pat(*X*)` of Gatus and `--invert-regex` of Nagios: the healthy page was reported as down and the broken one was not. A Nagios pattern that cannot be carried is named in the report. Two checks of one address that look for different texts are no longer merged into one.
+- A summary of many recoveries had the title of a failure ("Services failing: 1 — please act now" over "all 34 services are back"). A summary counts services now, not messages, says how many fail and how many are back, and one that has only good news asks for nothing. A recovery that was held back for the rest of its group no longer becomes a summary because of its age.
+- On a phone every address but three opened the monitor list, so the link in an alert about several machines led nowhere. Every address opens its page now, and the menu has the problems.
+- On a phone the buttons and filters took the first half of the monitor list. They are three short rows now, and what fails comes first.
+- In a cluster of three or more, a site that lost another one said that with two sites nobody can tell which side is cut off. It says what the other sites see now. The manual described a verdict by majority that does not exist.
+- A gateway that stops answering ping no longer raises an alert while the traffic through it goes on, or when it refuses the ping itself. This is about the monitors the installation adds for its gateways; a ping of your own is judged as before.
+- The start and the duration in alerts, recoveries and reminders count from the first failed check. They counted from its confirmation, half a minute later and more, so that an alert read "for 0s". `IncidentState` in the API has it as `failed_at`.
+- The README and the registration page listed your own name, logo and footer as free. They need a registration, as the server and the manual say. The manual counted the free nodes wrongly: three are free, and the fourth is refused.
+- A new channel starts with e-mail; only the Chinese console starts with Feishu. Links that say "Add a channel" open the form.
+
 ## v3.10.1 — 2026-12-27
 
 A security fix release: a login written in the address of a web monitor could be stored or recorded in clear text. Upgrading from v3.10.0 needs nothing else. If an address of yours carries a token, write it as `basic=` instead (the file check now names such lines), and replace the token if results or files that hold it were shared.

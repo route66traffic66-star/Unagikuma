@@ -6,7 +6,7 @@ import { SettingInput, settingText } from './options.js';
 import { get, post, del, put, ifMatch, me, listOf } from '../api.js';
 import { ContactsTab, IssueDot, NewAddresses, addressKey } from './contacts.js';
 import { PeriodsTab } from './periods.js';
-import { useFetch, Loading, ErrorBox, Empty, Field, Modal, toast, toastError, errText, confirmDialog, useDocTitle, Pick, causeText } from '../ui.js';
+import { useFetch, Loading, ErrorBox, Empty, Field, Modal, toast, toastError, errText, confirmDialog, useDocTitle, Pick, causeText, replaceRoute } from '../ui.js';
 
 // kindLabel is a kind's name in the reader's language where it has one.
 function kindLabel(k) {
@@ -202,9 +202,13 @@ const SECTIONS = [
 // The e-mail options that only an SMTP server uses.
 const SMTP_ONLY = ['host', 'port', 'username', 'password', 'tls'];
 
+// firstKind is the kind a new channel starts with: Feishu for readers of
+// simplified Chinese, e-mail, which everyone has, for the others.
+const firstKind = () => (currentLang() === 'zh' ? 'feishu' : 'email');
+
 function ChannelForm({ kinds, initial, onClose, onSaved }) {
   const editing = !!initial;
-  const [kind, setKind] = useState(initial ? (initial.opts.preset ? 'webhook:' + initial.opts.preset : initial.kind) : 'feishu');
+  const [kind, setKind] = useState(initial ? (initial.opts.preset ? 'webhook:' + initial.opts.preset : initial.kind) : firstKind);
   const [name, setName] = useState(initial ? initial.name : '');
   const [opts, setOpts] = useState(initial ? { ...initial.opts } : {});
   const [busy, setBusy] = useState(false);
@@ -392,10 +396,14 @@ function RetiredChannel({ c, onClose }) {
     </div><//>`;
 }
 
-function ChannelsTab() {
+// adding: the page was opened by a link that says "Add channel", so it
+// starts with the form and not with the list.
+function ChannelsTab({ adding }) {
   const list = useFetch(() => listOf('/channels'), []);
   const kinds = useFetch(() => listOf('/channel_kinds'), []);
-  const [edit, setEdit] = useState(null);
+  const [edit, setEdit] = useState(adding ? {} : null);
+  useEffect(() => { if (adding) setEdit({}); }, [adding]);
+  const close = () => { setEdit(null); if (adding) replaceRoute('/alerts/channels'); };
   const remove = async (c) => {
     if (!await confirmDialog(t('ui.ch.delete_confirm', { name: c.name }), { danger: true, ok: t('ui.delete') })) return;
     try { await del('/channels/' + encodeURIComponent(c.name), ifMatch(c.etag)); list.reload(); } catch (e) { toastError(e); }
@@ -432,7 +440,7 @@ function ChannelsTab() {
       </table>`}
     </div></div>
     ${edit && edit.retired && html`<${RetiredChannel} c=${edit} onClose=${() => setEdit(null)} />`}
-    ${edit && !edit.retired && html`<${ChannelForm} kinds=${kinds.data} initial=${edit.name ? edit : null} onClose=${() => setEdit(null)} onSaved=${() => { setEdit(null); list.reload(); }} />`}
+    ${edit && !edit.retired && html`<${ChannelForm} kinds=${kinds.data} initial=${edit.name ? edit : null} onClose=${close} onSaved=${() => { close(); list.reload(); }} />`}
   </div>`;
 }
 
@@ -530,7 +538,7 @@ export function ChannelList({ value, channels, onChange }) {
   </div>`;
 }
 
-export function Alerts({ tab }) {
+export function Alerts({ tab, adding }) {
   useDocTitle(t('ui.nav.alerts'));
   return html`<div class="page">
     <div class="tabs">
@@ -538,7 +546,7 @@ export function Alerts({ tab }) {
       <a href="#/alerts/contacts" class=${tab === 'contacts' ? 'on' : ''} title=${tip('ui.dir.tab')}>${t('ui.dir.tab')}</a>
       <a href="#/alerts/periods" class=${tab === 'periods' ? 'on' : ''} title=${tip('ui.per.tab')}>${t('ui.per.tab')}</a>
     </div>
-    ${tab === 'contacts' ? html`<${ContactsTab} />` : tab === 'periods' ? html`<${PeriodsTab} />` : html`<${ChannelsTab} />`}
+    ${tab === 'contacts' ? html`<${ContactsTab} />` : tab === 'periods' ? html`<${PeriodsTab} />` : html`<${ChannelsTab} adding=${adding} />`}
   </div>`;
 }
 

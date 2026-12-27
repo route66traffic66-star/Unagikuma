@@ -1204,8 +1204,7 @@ input[type="file"]::file-selector-button:hover { background: var(--accent-soft);
    its two edges are the content column's two edges. Being the full
    width of the row is also what puts it on its own row in the flex
    headers; the modern dashboard's grid header places it in its third
-   row, at the start. On a phone it is the full width of the column,
-   still below the header. */
+   row, at the start. On a phone it shares the header's row. */
 .top { flex-wrap: wrap; row-gap: var(--sp-3); }
 .top .search { order: 10; margin: 0; width: 100%; max-width: 100%; }
 @media (min-width: 861px) {
@@ -1220,10 +1219,6 @@ input[type="file"]::file-selector-button:hover { background: var(--accent-soft);
   .shell.chrome-side .top .crumbs { flex: 0 0 auto; max-width: 55%; margin-inline-end: auto; } /* the search gives way, not the title */
   .shell.chrome-side .top .search { width: min(560px, 50%); flex: 0 1 560px; }
 }
-@media (max-width: 860px) {
-  .top .search { width: 100%; margin-inline-end: 0; }
-}
-
 /* ---- one control system, every style ----
    Every control is the same shape in every style: standard height
    36px, small height 30px, one radius (--radius), one border
@@ -2151,3 +2146,22 @@ a.kpi-c:hover { text-decoration: none; border-color: var(--border-strong); }
 .mon-form .field > label, .mon-form .switch b { font-size: var(--fs-body); }
 .mon-form .switch { align-items: flex-start; } .mon-form .switch input { margin-block-start: .2em; }
 .one-of > select:only-child { flex: 1 1 auto; }
+
+/* ---- a phone shows the list, not its controls ----
+   The menu button and the search share a row, and so do the tabs with the
+   view and add buttons, and the filters: a row wider than the screen is
+   moved sideways, so the first monitor is near the top in every language.
+   Quick add stays in sight at the end of its row. */
+@media (max-width: 860px) {
+  .shell .top { flex-wrap: nowrap; }
+  .shell .top .search { order: 0; flex: 1 1 auto; width: auto; min-width: 0; }
+}
+@media (max-width: 640px) {
+  .page.list > .mon-head, .page.list > .filters, .page.list > .filters > .chips { flex-direction: row; flex-wrap: nowrap !important; }
+  .page.list > .mon-head, .page.list > .filters { overflow-x: auto; scrollbar-width: none; gap: var(--sp-2); }
+  .page.list > .mon-head > :not(.modal-bg), .page.list > .filters > *, .page.list > .filters .chip { flex: none; white-space: nowrap; }
+  .page.list > .mon-head > .spacer { display: none; }
+  .page.list > .mon-head .tabs { border-bottom: 0; }
+  .page.list > .mon-head > .btn.primary { order: 1; position: sticky; inset-inline-end: 0; z-index: 1; }
+  .page.list > .filters select { min-width: 0; }
+}

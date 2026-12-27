@@ -47,7 +47,17 @@ const PAGE = 200;
 
 const hasSites = (r) => !!(r.observations && r.observations.rows && r.observations.rows.length);
 
-export function Monitors({ query }) {
+// failingFirst moves the gateways the list starts with behind what fails, as
+// long as they are fine: a phone shows few rows at once.
+const FAILING = new Set(['critical', 'unknown', 'unreachable', 'degraded']);
+function failingFirst(rows) {
+  const n = rows.findIndex(r => r.status !== 'ok' || sitesDisagree(r.observations));
+  if (n <= 0 || !FAILING.has(rows[n].status)) return rows;
+  const end = rows.findLastIndex(r => FAILING.has(r.status)) + 1;
+  return [...rows.slice(n, end), ...rows.slice(0, n), ...rows.slice(end)];
+}
+
+export function Monitors({ query, phone }) {
   useDocTitle(t('ui.nav.monitors'));
   const [q, setQ] = useState(query.get('q') || '');
   const [sort, setSort] = useState(query.get('sort') || 'status');
@@ -115,7 +125,8 @@ export function Monitors({ query }) {
   const rows = useMemo(() => {
     if (!list.data) return [];
     const words = rest.toLowerCase().split(/\s+/).filter(Boolean);
-    return list.data.items.filter(r => {
+    const order = phone && sort === 'status' ? failingFirst : (l) => l;
+    return order(list.data.items.filter(r => {
       if (status && r.status !== status) return false;
       return words.every(w => {
         const neg = w.startsWith('-') && w.length > 1;
@@ -142,8 +153,8 @@ export function Monitors({ query }) {
         }
         return hit !== neg;
       });
-    });
-  }, [list.data, status, rest]);
+    }));
+  }, [list.data, status, rest, phone, sort]);
 
   // The group, region and tag filters are terms of the search.
   const termOf = (k) => { const m = q.match(new RegExp('(^|\\s)' + k + ':(\\S+)')); return m ? m[2] : ''; };

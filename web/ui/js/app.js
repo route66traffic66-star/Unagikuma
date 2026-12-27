@@ -270,9 +270,10 @@ const NAV = [
   ['/nodes', 'ui.nav.runmode', 'runmode'],
 ];
 
-// A phone shows a short menu: monitors, alerts and notifications, settings.
-// Any other address opens the monitor list there.
-const PHONE_NAV = new Set(['/monitors', '/alerts', '/settings']);
+// A phone shows a short menu and starts with the monitor list, not with the
+// overview. Every other address opens its page there as well: an alert about
+// several machines links to the problems, and phones are where alerts are read.
+const PHONE_NAV = new Set(['/monitors', '/problems', '/alerts', '/settings']);
 function isPhone() { return matchMedia(`(max-width: ${Math.round(860 * zoomFactor())}px)`).matches; }
 function usePhone() {
   const [phone, set] = useState(() => { const p = isPhone(); setPhone(p); return p; });
@@ -343,11 +344,11 @@ function Shell({ user, onLogout, onLang }) {
     setMini(!mini);
   };
 
-  const phoneAway = phone && !PHONE_NAV.has(first);
+  const phoneAway = phone && first === '/';
   useEffect(() => { if (phoneAway) replaceRoute('/monitors'); }, [phoneAway]);
   let view;
   const p = route.parts;
-  if (phoneAway) view = html`<${Monitors} query=${new URLSearchParams()} />`;
+  if (phoneAway) view = html`<${Monitors} query=${new URLSearchParams()} phone />`;
   else switch (p[0]) {
     case undefined: view = html`<${Overview} />`; break;
     case 'problems': view = p[1] === 'expiry' ? html`<${Expiry} />` : html`<${Problems} tab=${p[1] || 'unhandled'} />`; break;
@@ -355,14 +356,14 @@ function Shell({ user, onLogout, onLang }) {
       if (p[1] === 'new') view = html`<${MonitorEditor} />`;
       else if (p[1] && p[2] === 'edit') view = html`<${MonitorEditor} key=${p[1]} name=${p[1]} />`;
       else if (p[1]) view = html`<${MonitorDetail} key=${p[1]} name=${p[1]} />`;
-      else view = html`<${Monitors} query=${route.query} />`;
+      else view = html`<${Monitors} query=${route.query} phone=${phone} />`;
       break;
     case 'events': view = html`<${Events} tab=${p[1] || 'events'} />`; break;
     case 'expiry': view = html`<${Expiry} />`; break;
     case 'incidents': view = p[1] ? html`<${IncidentReport} id=${p[1]} />` : html`<${Problems} tab="all" />`; break;
     // Changes, status pages and the report used to live under Alerting;
     // their old addresses still open them.
-    case 'alerts': view = OLD_ALERT_TABS[p[1]] || p[1] === 'changes' ? html`<${Notices} tab=${OLD_ALERT_TABS[p[1]] || 'pages'} />` : html`<${Alerts} tab=${['contacts', 'periods'].includes(p[1]) ? p[1] : 'channels'} />`; break;
+    case 'alerts': view = OLD_ALERT_TABS[p[1]] || p[1] === 'changes' ? html`<${Notices} tab=${OLD_ALERT_TABS[p[1]] || 'pages'} />` : html`<${Alerts} tab=${['contacts', 'periods'].includes(p[1]) ? p[1] : 'channels'} adding=${p[1] === 'channels' && p[2] === 'new'} />`; break;
     // Change notices moved to Alerts and notifications; the old address opens them there.
     case 'notices': view = html`<${Notices} tab=${p[1] === 'changes' ? 'pages' : p[1] || 'pages'} />`; break;
     // The host list import is gone; its old address opens the import page.
