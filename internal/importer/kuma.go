@@ -778,9 +778,10 @@ func (b *kumaSpec) http() bool {
 	}
 	switch m.Type {
 	case "keyword":
-		b.add("keyword", m.Keyword)
 		if m.InvertKeyword {
-			b.add("absent", "yes")
+			b.add("absent", m.Keyword) // the text must not be there
+		} else {
+			b.add("keyword", m.Keyword)
 		}
 		it.Type = "HTTP keyword"
 	case "json-query":
@@ -1746,7 +1747,15 @@ func checkKey(typ, target string, opts map[string]string) string {
 	typ = strings.ToUpper(typ)
 	switch typ {
 	case "HTTP":
-		return "HTTP|" + strings.TrimRight(strings.ToLower(target), "/") + "|" + opts["keyword"] + "|" + opts["json-path"] + "|" + opts["method"]
+		key := "HTTP|" + strings.TrimRight(strings.ToLower(target), "/") + "|" + opts["keyword"] + "|" + opts["json-path"] + "|" + opts["method"]
+		// A page asked for one text, one that must not have another and one
+		// that matches a pattern are three checks.
+		for _, k := range []string{"absent", "keyword-regex", "assert.1", "assert.2", "assert.3", "assert.4", "assert.5", "assert.6"} {
+			if opts[k] != "" {
+				key += "|" + k + "=" + opts[k]
+			}
+		}
+		return key
 	case "DNS":
 		return "DNS|" + strings.ToLower(target) + "|" + strings.ToLower(opts["query"]) + "|" + strings.ToUpper(opts["qtype"])
 	case "EXEC":

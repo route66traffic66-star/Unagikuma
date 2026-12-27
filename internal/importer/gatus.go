@@ -311,7 +311,6 @@ type gatusCond struct {
 	m             *adapterMonitor
 	codes         []bool // accepted status codes, once a [STATUS] condition appears
 	statusTouched bool
-	keywordSet    bool
 	pathSet       bool
 }
 
@@ -476,10 +475,10 @@ func (cs *gatusCond) bodyPath(cond string) {
 }
 
 // body maps whole-body conditions: [BODY] == pat(*text*) is a text the
-// reply must contain (keyword=), a plain == on an HTTP endpoint is
-// searched the same way (Gatus compares the whole body; the report
-// says so), and on a DNS endpoint the body is the answer, which
-// expect= compares exactly.
+// reply must contain (keyword=), [BODY] != pat(*text*) one that it must
+// not (absent=). A plain == or != on an HTTP endpoint is searched the same
+// way (Gatus compares the whole body; the report says so), and on a DNS
+// endpoint the body is the answer, which expect= compares exactly.
 func (cs *gatusCond) body(cond string) {
 	m := cs.m
 	g := gatusBodyRe.FindStringSubmatch(cond)
@@ -509,15 +508,23 @@ func (cs *gatusCond) body(cond string) {
 			return
 		}
 	}
-	if cs.keywordSet {
+	if op == "!=" {
+		if m.absent != "" {
+			m.note("The condition "+strconv.Quote(cond)+" was not carried over: a check here can forbid one text in the reply (absent is already set).", "")
+			return
+		}
+		m.absent = text
+		if !contains {
+			m.note("Gatus compares the whole reply body; here the reply may not contain the text at all.", "")
+		}
+		return
+	}
+	if m.keyword != "" {
 		m.note("The condition "+strconv.Quote(cond)+" was not carried over: a check here can search the reply for one text (keyword is already set).", "")
 		return
 	}
 	m.keyword = text
-	cs.keywordSet = true
-	if op == "!=" {
-		m.absent = true
-	} else if !contains {
+	if !contains {
 		m.note("Gatus compares the whole reply body; here the reply is searched for the text instead.", "")
 	}
 }

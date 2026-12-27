@@ -7,9 +7,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/githubflyideas/unagikuma/internal/config"
@@ -1171,6 +1173,8 @@ func shellWords(s string) []string {
 			q = 0
 		case q == '\'':
 			cur.WriteByte(c)
+		case c == '\\' && q == '"' && i+1 < len(s) && !strings.ContainsRune("$`\"\\", rune(s[i+1])):
+			cur.WriteByte(c) // "time\.out": a shell keeps it, and a pattern needs it
 		case c == '\\' && i+1 < len(s) && q != '\'':
 			i++
 			cur.WriteByte(s[i])
@@ -1424,11 +1428,9 @@ func (c *nagiosCheck) http() (string, string, string, bool) {
 	}
 	c.add("host", hostHeader)
 	c.add("keyword", pick(f, "s", "string"))
-	if r := pick(f, "r", "regex", "ereg"); r != "" {
+	inverted := c.unwantedPattern()
+	if r := pick(f, "r", "regex", "ereg"); r != "" && !inverted {
 		c.add("keyword-regex", r)
-	}
-	if _, ok := f["invert-regex"]; ok {
-		c.add("absent", "yes")
 	}
 	if e := pick(f, "e", "expect"); e != "" {
 		c.add("expect", strings.Join(nagiosStatusCodes(e), ","))
@@ -1461,6 +1463,53 @@ func (c *nagiosCheck) http() (string, string, string, bool) {
 	c.timing()
 	c.notCarried("H hostname I IPaddress u url uri p port S ssl s string r regex ereg invert-regex e expect j method P post C certificate a authorization k header f onredirect t timeout w warning c critical")
 	return "HTTP", nagiosURL(f, vhost), "", true
+}
+
+// unwantedPattern carries -r or -R with --invert-regex, a pattern the page
+// must not have, and reports whether the call has one. Plain text, or a
+// choice between plain texts, is text the reply may not contain; any other
+// pattern has no opposite here and is named as not carried over.
+func (c *nagiosCheck) unwantedPattern() bool {
+	if _, ok := c.f["invert-regex"]; !ok {
+		return false
+	}
+	pattern, anyCase := pick(c.f, "r", "regex", "ereg"), pick(c.f, "R", "eregi")
+	if pattern == "" && anyCase == "" {
+		return false // the plugin inverts a pattern only, not the text of -s
+	}
+	texts := plainChoices(pattern)
+	switch {
+	case anyCase != "" || len(texts) == 0 || len(texts) > maxUnwanted:
+		c.it.attention("The reply must not match a pattern in Nagios (--invert-regex); that is not checked here.", "Write the texts that must not be there as absent= on the record, or keep the plugin as a script check.")
+	case len(texts) == 1:
+		c.add("absent", texts[0])
+	default:
+		for i, t := range texts {
+			c.add("assert."+strconv.Itoa(i+1), "not-contains "+t)
+		}
+	}
+	return true
+}
+
+// maxUnwanted is how many assertions a record takes (assert.1 to assert.6).
+const maxUnwanted = 6
+
+// plainChoices are the texts of a pattern that is a choice between plain
+// texts ("fatal|out of memory"), nil for any other pattern.
+func plainChoices(pattern string) []string {
+	var out []string
+	for _, p := range strings.Split(pattern, "|") {
+		re, err := syntax.Parse(p, syntax.Perl)
+		if err != nil || re.Op != syntax.OpLiteral || re.Flags&syntax.FoldCase != 0 {
+			return nil
+		}
+		text := string(re.Rune)
+		if text != strings.TrimSpace(text) || strings.ContainsFunc(text, unicode.IsControl) {
+			return nil // an assertion would lose the space around it
+		}
+		out = append(out, text)
+	}
+	return out
 }
 
 // nagiosURL is the address check_http asks for.

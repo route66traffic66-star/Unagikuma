@@ -32,7 +32,7 @@ notify-webhook-custom-body     IN POLICY chain=webhook-custom-body mode=all
 notify-wecom-bot               IN POLICY chain=wecom-bot mode=all
 
 ; --- Uptime Kuma group: Production
-no-maintenance-banner  1m IN HTTP https://example.com/ title="No maintenance banner" keyword=Maintenance absent=yes retry=1m attempts=1 timeout=48s group=Production disabled=yes
+no-maintenance-banner  1m IN HTTP https://example.com/ title="No maintenance banner" absent=Maintenance retry=1m attempts=1 timeout=48s group=Production disabled=yes
 postgres-port          1m IN TCP  db.internal.example:5432 title="Postgres port" retry=1m attempts=1 timeout=48s group=Production disabled=yes
 website               30s IN HTTP https://example.com title=Website retry=20s attempts=3 timeout=24s tags=critical,env:prod,team:web group=Production disabled=yes policy=notify-ops-telegram-team-slack
 www.example.cn         1m IN HTTP https://www.example.cn/ title=官网首页 retry=1m attempts=1 timeout=48s tags=env:prod group=Production disabled=yes description=公司官网
