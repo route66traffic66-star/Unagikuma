@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Security**
+- A ServerChan Max key (`scx-<uid>-…`) with anything but letters and digits as its uid could name the host the message was sent to, this machine included. Such a key is refused.
+
 ## v3.10.1 — 2026-12-27
 
 A security fix release: a login written in the address of a web monitor could be stored or recorded in clear text. Upgrading from v3.10.0 needs nothing else. If an address of yours carries a token, write it as `basic=` instead (the file check now names such lines), and replace the token if results or files that hold it were shared.

@@ -342,7 +342,7 @@ func (sp spelling) funcs() template.FuncMap {
 				return "https://" + uid + ".push.ft07.com/send/" + esc + ".send", nil
 			case strings.HasPrefix(key, "scx-"):
 				uid, _, ok := strings.Cut(key[len("scx-"):], "-")
-				if !ok || uid == "" {
+				if !ok || uid == "" || strings.Trim(uid, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
 					return "", fmt.Errorf("serverchan sendkey %q is not a valid ServerChan Max key (scx-<uid>-…)", key)
 				}
 				return "https://" + uid + ".max.ft07.com/" + esc + ".send", nil
