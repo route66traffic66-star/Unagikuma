@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.10.2 — 2026-12-28
 
 Fixes of what a full test of v3.10.1 found.
 
