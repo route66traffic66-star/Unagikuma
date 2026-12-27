@@ -1,15 +1,11 @@
 # Changelog
 
-## Unreleased
-
-**Security**
-- A ServerChan Max key (`scx-<uid>-…`) with anything but letters and digits as its uid could name the host the message was sent to, this machine included. Such a key is refused.
-
 ## v3.10.1 — 2026-12-27
 
 A security fix release: a login written in the address of a web monitor could be stored or recorded in clear text. Upgrading from v3.10.0 needs nothing else. If an address of yours carries a token, write it as `basic=` instead (the file check now names such lines), and replace the token if results or files that hold it were shared.
 
 **Security**
+- A ServerChan Max key (`scx-<uid>-…`) with anything but letters and digits as its uid could name the host the message was sent to, this machine included. Such a key is refused.
 - A login in the address of a web monitor (`https://user:password@host`, or a token alone, `https://token@host`) stayed in a check's result when the service sent it back, and so did any `basic=` login that came back as the `Authorization` header writes it, in base64. All of it is replaced by `***`, also where the kept part of an answer ends in the middle of a password. A proxy's token without a password is hidden as well.
 - A token alone in an address that was pasted into quick add or the monitor form stayed in the address and was stored in clear text; only a user with a password was moved into the encrypted option. Both are moved now, and so is an address typed into the form. A file with such an address gets a warning, which names the option to use instead.
 
