@@ -117,7 +117,7 @@ func TestCatalogsComplete(t *testing.T) {
 
 // The registration page must name the registered-only features in
 // every language, not claim everything else is free: the audit log,
-// sixteen themes and extra styles to keep, branding and ACME are
+// four themes and extra styles to keep, branding and ACME are
 // registered-only.
 func TestFreeNoteNamesRegisteredFeatures(t *testing.T) {
 	for _, l := range langs {

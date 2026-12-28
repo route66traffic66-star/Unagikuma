@@ -32,16 +32,16 @@ func loadThemes(t *testing.T) []theme {
 	return th
 }
 
-// Nineteen colour themes (three free, sixteen registered), each with a
+// Seven colour themes (three free, four registered), each with a
 // light and a dark variant that carry
 // every token, and every text and status colour meets WCAG AA (4.5:1) on
 // the surfaces it sits on. Status colours are the base palette's (a theme
 // may only deepen OK and paused in its light variant), so they mean the
 // same in every theme.
-func TestNineteenThemesHoldAA(t *testing.T) {
+func TestSevenThemesHoldAA(t *testing.T) {
 	th := loadThemes(t)
-	if len(th) != 19 {
-		t.Fatalf("%d themes, want 19", len(th))
+	if len(th) != 7 {
+		t.Fatalf("%d themes, want 7", len(th))
 	}
 	free := 0
 	for _, x := range th {
@@ -215,7 +215,7 @@ func TestThemesAreFreeAndStylesStayRegistered(t *testing.T) {
 	if !strings.Contains(readUI(t, "js/status.js"), "applyPublicTheme()") {
 		t.Error("the public status page does not wear the installation's theme")
 	}
-	for _, id := range []string{"atelier", "noc", "retail"} {
+	for _, id := range []string{"atelier", "noc"} {
 		if !strings.Contains(readUI(t, "styles/"+id+"/theme.json"), `"registered": true`) {
 			t.Errorf("style %s is no longer registered-only", id)
 		}
@@ -237,7 +237,7 @@ func TestThemesAreFreeAndStylesStayRegistered(t *testing.T) {
 // One Theme section: the administrator's pick is the installation's default,
 // each account may override it (or use the default), and the old numbered
 // colour schemes are gone. A stored number is just "the default"; the logo
-// click steps through the sixteen themes.
+// click steps through the seven themes.
 func TestAccountThemeOverride(t *testing.T) {
 	st := readUI(t, "js/styles.js")
 	for _, gone := range []string{"SKINS", "skins.js", "nextSkin"} {

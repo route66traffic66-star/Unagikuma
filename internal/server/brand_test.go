@@ -338,15 +338,15 @@ func TestInstallationTheme(t *testing.T) {
 	// The colour theme is kept at once, for everyone (the public brand
 	// carries it for the sign-in and status pages), and can be cleared.
 	// Unregistered, the default green and its light and dark modes are
-	// free, as are three of the nineteen themes; the other sixteen are a
+	// free, as are three of the seven themes; the other four are a
 	// registration feature.
-	for _, w := range []string{"brand", "brand.dark", "brand.light", "country", "perfume", "passion", "classic", "engineering.dark", "forest.light", ""} {
+	for _, w := range []string{"brand", "brand.dark", "brand.light", "country", "perfume", "passion", "classic", "engineering.dark", "obsidian.light", ""} {
 		var got map[string]any
 		if c := e.do("PUT", "/api/v1/branding", map[string]string{"theme": w}, &got); c != 200 || got["theme"] != w {
 			t.Fatalf("theme %q unregistered: %d %v", w, c, got)
 		}
 	}
-	for _, w := range []string{"ocean", "plum.dark", "sand.light"} {
+	for _, w := range []string{"ocean", "sakura.dark", "solar.light"} {
 		var er struct{ Code string }
 		if c := e.do("PUT", "/api/v1/branding", map[string]string{"theme": w}, &er); c != 402 || er.Code != CodeRegistration {
 			t.Fatalf("theme %s unregistered: %d %v", w, c, er)
@@ -366,10 +366,15 @@ func TestInstallationTheme(t *testing.T) {
 	if pub["theme"] != "brand" {
 		t.Fatalf("public theme for the default green: %v", pub["theme"])
 	}
-	for _, bad := range []string{"Ocean", "ocean.blue", "ocean dark", "../x", "a-very-long-theme-name"} {
+	for _, bad := range []string{"Ocean", "ocean.blue", "ocean dark", "../x", "a-very-long-theme-name", "forest", "forest.dark", "matcha", "terminal"} {
 		if c := e.do("PUT", "/api/v1/branding", map[string]string{"theme": bad}, nil); c != 400 {
 			t.Fatalf("theme %q: %d", bad, c)
 		}
+	}
+	// A removed theme's name is refused for an account too, registered
+	// or not: it is not a registration feature, it does not exist.
+	if c := e.do("PUT", "/api/v1/preferences", map[string]string{"skin": "forest"}, nil); c != 400 {
+		t.Fatalf("account removed theme: %d", c)
 	}
 	if c := e.do("PUT", "/api/v1/branding", map[string]string{"theme": ""}, nil); c != 200 {
 		t.Fatalf("clear the theme: %d", c)
@@ -389,7 +394,7 @@ func TestInstallationTheme(t *testing.T) {
 		t.Fatalf("a refused write kept a theme: %v", pub["theme"])
 	}
 	e.installLicense(license.File{MaxUsers: 100})
-	for _, w := range []string{"ocean", "plum.dark", "sand.light"} {
+	for _, w := range []string{"ocean", "sakura.dark", "solar.light"} {
 		var got map[string]any
 		if c := e.do("PUT", "/api/v1/branding", map[string]string{"theme": w}, &got); c != 200 || got["theme"] != w {
 			t.Fatalf("theme %s registered: %d %v", w, c, got)
@@ -405,7 +410,7 @@ func TestInstallationTheme(t *testing.T) {
 	if c := e.do("PUT", "/api/v1/branding", map[string]string{"theme": "ocean.dark"}, nil); c != 200 {
 		t.Fatalf("installation theme registered: %d", c)
 	}
-	if c := e.do("PUT", "/api/v1/preferences", map[string]string{"skin": "rock"}, nil); c != 200 {
+	if c := e.do("PUT", "/api/v1/preferences", map[string]string{"skin": "sandstone"}, nil); c != 200 {
 		t.Fatalf("account theme registered: %d", c)
 	}
 	if _, err := e.app.License().Remove(time.Now()); err != nil {
@@ -430,7 +435,7 @@ func TestInstallationTheme(t *testing.T) {
 	_ = e.do("GET", "/api/v1/brand", nil, &pub)
 	prefs = nil
 	_ = e.do("GET", "/api/v1/preferences", nil, &prefs)
-	if pub["theme"] != "ocean.dark" || prefs["skin"] != "rock" || pub["themes_allowed"] != true {
+	if pub["theme"] != "ocean.dark" || prefs["skin"] != "sandstone" || pub["themes_allowed"] != true {
 		t.Fatalf("themes after registering again: %v %v", pub["theme"], prefs["skin"])
 	}
 }

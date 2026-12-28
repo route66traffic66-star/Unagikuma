@@ -97,8 +97,8 @@ function ImageField({ kind, has, allowed, label, hint, onDone, round }) {
 
 
 // MyTheme: the account's own colour theme. The base palettes and three
-// of the nineteen themes are free (the palette button cycles brand.light,
-// country and brand.dark); the other sixteen need registration, and
+// of the seven themes are free (the palette button cycles brand.light,
+// country and brand.dark); the other four need registration, and
 // unregistered they are tried in this
 // tab only (marked, never sent to the server). There is no light/dark
 // toggle: the palette button beside the name is the switch.
@@ -125,13 +125,13 @@ export function MyTheme() {
     </div><//>`;
 }
 
-// ThemePicker: nineteen colour themes, each with a light and a dark variant.
+// ThemePicker: seven colour themes, each with a light and a dark variant.
 // A cell shows both (light on the upper left, dark on the lower right, with
 // each one's accent). There is no light/dark toggle here: the palette
 // button cycles brand.light, country and brand.dark (a colour theme
 // toggles light/dark), and a pick here keeps the mode already worn.
 // The base palettes and three themes are free; a colour of the other
-// sixteen is kept only where registered. A pick here also drops the
+// four is kept only where registered. A pick here also drops the
 // account's own colour, so the page shows what was picked.
 // Status colours do not change with the theme.
 function ThemePicker({ allowed }) {
@@ -142,7 +142,7 @@ function ThemePicker({ allowed }) {
     setPrev(parseTheme(previewTheme()));
   }), []);
   // The default Matcha palette and three themes are free. A colour of the other
-  // sixteen is kept only where the installation is registered;
+  // four is kept only where the installation is registered;
   // unregistered, it is tried in this tab.
   const keep = async (word) => {
     const id = parseTheme(word) ? parseTheme(word).id : '';

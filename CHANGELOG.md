@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.10.4 — 2026-12-28
+
+**Changed**
+- The colour themes are streamlined from nineteen to seven curated ones, each light and dark: Obsidian, Engineering Blue and Classic Indigo are free (with the default Matcha palette and Country), and Ocean Teal, Sandstone, Sakura and Solar Paper are kept with registration. A stored choice naming a removed theme falls back to the default Matcha palette, and writing a removed theme's name is refused.
+- The Chain Store page style is removed. Classic is free; Modern Dashboard and Craftsman Workshop are kept with registration. An installation or account still set to Chain Store falls back to Classic.
+
 ## v3.10.3 — 2026-12-28
 
 **Fixed**

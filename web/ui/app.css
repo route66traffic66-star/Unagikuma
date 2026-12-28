@@ -1736,7 +1736,7 @@ pre, code, .mono, .editor .file, .editor .gutter, .editor textarea, .diff, pre.r
    page background as its text. Status marks keep their meaning in pale
    tones on the deep pill and deep tones on the light pill. The pill text
    is the 12px caption step, below the monitor name (18px) and target.
-   Measured over all 19 themes x light/dark: pill vs card >= 7.4:1,
+   Measured over all seven themes x light/dark: pill vs card >= 7.4:1,
    text vs pill >= 7.4:1, marks vs pill >= 5.3:1. */
 :root {
   --obs-bg: color-mix(in srgb, color-mix(in srgb, var(--text) 88%, #000) 90%, var(--panel));

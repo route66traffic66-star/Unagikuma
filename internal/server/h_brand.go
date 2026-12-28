@@ -20,15 +20,15 @@ import (
 // (cards, tables, spacing, type), independent of the colour theme. They
 // are theme packs of the web files: every style but "classic" is a folder
 // styles/<id>/ holding theme.json (see docs/styles.md) and style.css. The
-// shipped packs are noc, retail and atelier, and they are registered: they
+// shipped packs are noc and atelier, and they are registered: they
 // can be looked at on any installation (the console previews one for the
 // session, which needs its sheet) but are kept, as the default, for an
 // account and on the status pages, only where the installation is
 // registered. A stored choice of one on an installation that is not, or
 // naming a style that is not there (an older style), falls back to
 // "classic" everywhere it is applied. The default Matcha palette ("brand", with
-// its light and dark modes) is free; three of the nineteen colour themes are free and
-// the other sixteen are a registration feature, kept only where the installation is registered.
+// its light and dark modes) is free; three of the seven colour themes are free and
+// the other four are a registration feature, kept only where the installation is registered.
 
 const (
 	styleClassic    = "classic"
@@ -46,21 +46,37 @@ var themeWord = regexp.MustCompile(`^([a-z]{1,16}(\.(light|dark))?)?$`)
 // brandTheme is the default Matcha palette, the palette the console opens with;
 // its word may carry a light or dark mode. The base palettes (the
 // default palette and Country, Perfume and Passion) and three of the
-// nineteen themes are free; the other sixteen are locked to registered
+// seven themes are free; the other four are locked to registered
 // installations.
 const brandTheme = "brand"
 
 var basePalettes = map[string]bool{brandTheme: true, "country": true, "perfume": true, "passion": true}
 
-// freeThemes are the three free themes of the nineteen (Classic Indigo,
-// Engineering Blue, Forest Green); the other sixteen are registered.
-var freeThemes = map[string]bool{"classic": true, "engineering": true, "forest": true}
+// freeThemes are the three free themes of the seven (Obsidian,
+// Engineering Blue, Classic Indigo); the other four are registered.
+var freeThemes = map[string]bool{"classic": true, "engineering": true, "obsidian": true}
+
+// registeredThemes are the four themes kept only on a registered
+// installation (Ocean Teal, Sandstone, Sakura, Solar Paper).
+var registeredThemes = map[string]bool{"ocean": true, "sandstone": true, "sakura": true, "solar": true}
+
+// themeKnown reports whether a colour theme word names a palette or
+// theme that exists. A name from an older release (a removed theme)
+// is not known: writing it is refused, and a stored one falls back to
+// the default palette instead of being worn.
+func themeKnown(v string) bool {
+	if !themeWord.MatchString(v) {
+		return false
+	}
+	id, _, _ := strings.Cut(v, ".")
+	return id == "" || basePalettes[id] || freeThemes[id] || registeredThemes[id]
+}
 
 // themeLocked reports whether a colour theme word names a registered
-// theme (anything but a base palette, a free theme and an empty choice).
+// theme.
 func themeLocked(v string) bool {
 	id, _, _ := strings.Cut(v, ".")
-	return id != "" && !basePalettes[id] && !freeThemes[id]
+	return registeredThemes[id]
 }
 
 // styleInfo is a theme pack's theme.json.
@@ -141,7 +157,7 @@ func (s *Server) defaultTheme() string {
 // installation is registered. A word
 // kept while registered stays stored and is worn again on registering.
 func (s *Server) themeAllowed(v string) bool {
-	return !themeLocked(v) || s.app.License().State().Registered
+	return themeKnown(v) && (!themeLocked(v) || s.app.License().State().Registered)
 }
 
 // defaultStyle is the style for everyone who has not chosen one, and for
@@ -223,7 +239,7 @@ func (s *Server) brandPut(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	if req.Theme != nil {
 		v := *req.Theme
-		if !themeWord.MatchString(v) {
+		if !themeKnown(v) {
 			return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no colour theme %q", v)
 		}
 		if themeLocked(v) && !s.app.License().State().Registered {

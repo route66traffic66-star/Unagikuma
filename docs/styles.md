@@ -3,8 +3,8 @@
 A style changes how the console is laid out (cards, tables, spacing,
 type, and whether the navigation is a sidebar or a top bar). Colour
 comes from the default Matcha palette, the Country palette or one of
-nineteen colour themes (Classic Indigo to Obsidian, each light and
-dark; the first three are free, the other sixteen registered);
+seven colour themes (Obsidian to Solar Paper, each light and
+dark; the first three are free, the other four registered);
 the palette button beside the name cycles light Matcha, Country and dark Matcha (a
 colour theme toggles light/dark). A style
 must work in every theme, so it uses the theme's colour variables
@@ -61,13 +61,13 @@ like are for text and hold AA; `--ok-mark`, `--critical-mark` and the like
 are brighter and only fill a shape (a bar, a dot, a hexagon). In the
 default light palette the menu is dark; under a colour theme the page has
 `data-skin` and the menu wears the theme's own `--side` colours.
-The shipped styles are Classic (sidebar) and the three registered
-styles: retail (Chain Store, tiles at the side), noc (Modern Dashboard,
+The shipped styles are Classic (sidebar) and the two registered
+styles: noc (Modern Dashboard,
 top menu) and atelier (Craftsman Workshop, index tabs down the right
-edge). All four styles wear the same colour
+edge). All three styles wear the same colour
 themes: the base palettes and three themes are free, and the other
-sixteen colour themes are kept only on a registered installation
-(previewed in the tab otherwise), like the three registered styles. A stored choice naming
+four colour themes are kept only on a registered installation
+(previewed in the tab otherwise), like the two registered styles. A stored choice naming
 any other style falls back to "classic".
 
 ## Right-to-left languages

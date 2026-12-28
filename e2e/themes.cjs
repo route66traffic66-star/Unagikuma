@@ -84,7 +84,7 @@ function unreadable() {
       return { styles: s.brand.styles.map((x) => x.id), themes: ['brand.light', 'brand.dark', 'country'].concat(t.THEMES.flatMap((x) => [x.id + '.light', x.id + '.dark'])) };
     });
     if (!styles.includes('classic')) styles.unshift('classic');
-    assert.ok(styles.length >= 4 && themes.length === 41, `${styles.length} styles, ${themes.length} themes`);
+    assert.ok(styles.length >= 3 && themes.length === 17, `${styles.length} styles, ${themes.length} themes`);
     let views = 0, texts = 0;
     const context = page.context(); // each style has a tab of its own, all at once
     await Promise.all(styles.map((style) => step(`${style}: ${PAGES.length} pages in ${themes.length} colour themes`, async () => {

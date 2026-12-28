@@ -178,7 +178,7 @@ export function setPhone(on) {
   applyStyle(currentStyle());
 }
 
-// Colour themes: nineteen, each with a light and a dark variant. The
+// Colour themes: seven, each with a light and a dark variant. The
 // installation has one default (a setting, free for everyone); an account
 // may wear its own instead (preferences, key "skin", kept under that name
 // so stored choices survive). "ocean" follows the device's light or dark
@@ -194,8 +194,8 @@ let theme = null; // {id, mode} while a theme is worn
 let appliedKeys = [];
 let restorePalette = () => {};
 // BRAND_THEME is the default Matcha palette the console opens with; its
-// word may carry a light or dark mode. Of the nineteen themes three are
-// free; the other sixteen are a registration feature: unregistered, one
+// word may carry a light or dark mode. Of the seven themes three are
+// free; the other four are a registration feature: unregistered, one
 // is previewed in this tab only.
 export const BRAND_THEME = 'brand';
 const PREVIEW_THEME = 'unagikuma.preview.theme';
@@ -214,7 +214,7 @@ export function onSkinChange(f) { skinListeners.add(f); return () => skinListene
 // The base palette the page opened with comes back when no scheme is worn.
 export function onPaletteRestore(f) { restorePalette = f; }
 export const BASE_PALETTES = new Set([BRAND_THEME, 'country', 'perfume', 'passion']);
-// The three free themes of the nineteen; the other sixteen are kept
+// The three free themes of the seven; the other four are kept
 // with registration and previewed in this tab only without it.
 export const FREE_THEMES = new Set(THEMES.filter(x => x.free).map(x => x.id));
 export const themeFree = (id) => BASE_PALETTES.has(id) || FREE_THEMES.has(id);
@@ -232,7 +232,7 @@ function setTokens(root, tokens) {
 function paintTheme() {
   const root = document.documentElement;
   const dark = theme.mode ? theme.mode === 'dark' : !!(systemDark && systemDark.matches);
-  // A theme of the nineteen brings its own menu colours (see app.css, Look).
+  // A theme of the seven brings its own menu colours (see app.css, Look).
   if (BASE_PALETTES.has(theme.id)) delete root.dataset.skin; else root.dataset.skin = theme.id;
   if (theme.id === BRAND_THEME) {
     root.dataset.theme = dark ? 'industrial' : 'calm';

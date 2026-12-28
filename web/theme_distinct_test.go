@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// The nineteen must still read as nineteen. Colour difference is
+// The seven curated themes must stay clearly distinct. Colour difference is
 // CIEDE2000. This batch (fyx's specification) is deliberately quiet:
 // professional, nature, signature and heritage palettes whose neighbours
-// (Forest Green and Terminal, Graphite and Obsidian) are close by design,
+// (neighbours in the set) are close by design,
 // so the floors are lower than the old saturated wheel's: any two
 // buttons differ by at least 4, their sidebars by at least 1.2, and
 // their page backgrounds by at least 0.3. Five colours are fixed by
@@ -102,7 +102,7 @@ func deltaE2000(a, b string) float64 {
 	return math.Sqrt(math.Pow(dLp/SL, 2) + math.Pow(dCp/SC, 2) + math.Pow(dHp/SH, 2) + RT*(dCp/SC)*(dHp/SH))
 }
 
-func TestNineteenThemesAreDistinct(t *testing.T) {
+func TestSevenThemesAreDistinct(t *testing.T) {
 	th := loadThemes(t)
 	css := readUI(t, "app.css")
 	base := map[string]string{}

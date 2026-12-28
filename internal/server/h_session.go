@@ -275,8 +275,13 @@ func (s *Server) prefsPut(w http.ResponseWriter, r *http.Request) (any, error) {
 	if v, ok := m["lang"].(string); ok {
 		m["lang"] = i18n.Normalize(v)
 	}
-	// A colour theme of the sixteen is kept for the account only where the
-	// installation is registered; the default green and its modes are free.
+	// A colour theme that does not exist (a removed theme's name) is
+	// refused. A registered colour theme is kept for the account only
+	// where the installation is registered; the default green and its
+	// modes are free.
+	if v, _ := m["skin"].(string); !themeKnown(v) {
+		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no colour theme %q", v)
+	}
 	if v, _ := m["skin"].(string); themeLocked(v) && !s.app.License().State().Registered {
 		return nil, registrationError(s)
 	}
