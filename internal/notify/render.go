@@ -47,9 +47,15 @@ var kindIcons = map[string]string{
 // with the product name replaced by m.Brand when one is set.
 func Render(m *Message) (title, body string) {
 	title, body = render(m)
+	brand := productName
 	if b := sanitize(m.Brand, 40); b != "" && b != productName {
+		brand = b
 		title = strings.ReplaceAll(title, productName, b)
 		body = strings.ReplaceAll(body, productName, b)
+	}
+	if site := sanitize(m.Site, 60); site != "" && strings.EqualFold(site, brand) {
+		// Avoid "[unagikuma] [Unagikuma]" when a cluster master kept the product name.
+		title = strings.Replace(title, "["+site+"] ["+brand+"]", "["+site+"]", 1)
 	}
 	return title, body
 }

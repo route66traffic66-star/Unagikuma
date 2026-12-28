@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.10.5 — 2026-12-28
+
+**Fixed**
+- In a cluster, enabling a new EXEC check checks the script on every node that runs it, not only the master, and refuses naming the nodes that lack it — an offline node refuses too, since whether it has the script is unknown. Enabling on the master once every node has the script clears the shared `disabled=yes`, in bulk resume as well as one by one, so members start running it too; a forced enable keeps it.
+- Import: a JSON value that must not be present is carried over — Gatus `[BODY].status != error` and a Kuma json-query `!=` become a `ne` assertion instead of being dropped.
+- A notification title no longer repeats the site name when it is the same as the brand: `[unagikuma] [Unagikuma] …` is now `[Unagikuma] …`.
+
 ## v3.10.4 — 2026-12-28
 
 **Changed**

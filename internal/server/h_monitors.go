@@ -1143,10 +1143,13 @@ func (s *Server) monitorBulkDelete(w http.ResponseWriter, r *http.Request) (any,
 // an empty body is not taken as "resume".
 var errPausedRequired = Errorf(http.StatusBadRequest, CodeInvalid, "paused is required: true to pause, false to resume")
 
-// monitorBulkPause pauses or resumes several monitors on this site only.
+// monitorBulkPause pauses or resumes several monitors on this site only,
+// except that resuming a new EXEC check on the master clears its shared
+// disabled=yes once every node has the script (site_local=false then).
 // Monitors already in the wanted local state are left alone; when resuming,
-// a script check whose script is missing on some node is skipped unless
-// force is set, and its name is returned in "skipped".
+// a script check whose script is missing on some node, or whose node is
+// offline, is skipped unless force is set, and its name is returned in
+// "skipped".
 func (s *Server) monitorBulkPause(w http.ResponseWriter, r *http.Request) (any, error) {
 	var req struct {
 		Names  []string          `json:"names"`
@@ -1165,7 +1168,7 @@ func (s *Server) monitorBulkPause(w http.ResponseWriter, r *http.Request) (any, 
 		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no monitors given")
 	}
 	etags := s.recordETags()
-	var names, skipped []string
+	var names, skipped, clearDisabled []string
 	seen := map[string]bool{}
 	for _, name := range req.Names {
 		m := s.findMonitor(name)
@@ -1188,9 +1191,18 @@ func (s *Server) monitorBulkPause(w http.ResponseWriter, r *http.Request) (any, 
 		if s.app.EffectivelyPaused(name) == paused {
 			continue
 		}
-		if !paused && m.Type == "EXEC" && !req.Force && len(s.scriptProblems(name)) > 0 {
-			skipped = append(skipped, name)
-			continue
+		if !paused && m.Type == "EXEC" {
+			if problems := s.scriptProblems(name); len(problems) > 0 {
+				if !req.Force {
+					skipped = append(skipped, name)
+					continue
+				}
+			} else if m.Disabled && !s.app.IsMember() {
+				// As in monitorPause: enabling on the master once every
+				// node has the script clears shared disabled=yes so
+				// members resume too, not only this site.
+				clearDisabled = append(clearDisabled, name)
+			}
 		}
 		names = append(names, name)
 	}
@@ -1201,6 +1213,26 @@ func (s *Server) monitorBulkPause(w http.ResponseWriter, r *http.Request) (any, 
 		return map[string]any{"changed": 0, "skipped": skipped, "site_local": true}, nil
 	}
 	auditOf(r).target = strings.Join(names, ", ")
+	siteLocal := true
+	sharedOnly := 0
+	if len(clearDisabled) > 0 {
+		for _, name := range clearDisabled {
+			if !s.app.LocalPaused(name) {
+				sharedOnly++
+			}
+		}
+		if _, err := s.editConfig(r, "enable "+strings.Join(clearDisabled, ", "), s.guardSave(authOf(r), func(f *config.File) error {
+			for _, name := range clearDisabled {
+				if err := f.SetOpts(name, map[string]string{"disabled": ""}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})); err != nil {
+			return nil, err
+		}
+		siteLocal = false
+	}
 	changed, err := s.app.SetLocalPaused(names, paused, authOf(r).user)
 	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
@@ -1208,7 +1240,7 @@ func (s *Server) monitorBulkPause(w http.ResponseWriter, r *http.Request) (any, 
 		}
 		return nil, err
 	}
-	return map[string]any{"changed": changed, "skipped": skipped, "site_local": true}, nil
+	return map[string]any{"changed": changed + sharedOnly, "skipped": skipped, "site_local": siteLocal}, nil
 }
 
 // monitorPause pauses or resumes one monitor on this site only.
@@ -1242,26 +1274,45 @@ func (s *Server) monitorPause(w http.ResponseWriter, r *http.Request) (any, erro
 			return nil, &APIError{Status: http.StatusPreconditionFailed, Code: CodeChanged, Message: errPrecondition{cur}.Error(), Extra: map[string]any{"record_etag": cur}}
 		}
 	}
-	if m.Type == "EXEC" && !paused && !req.Force {
-		if bad := s.scriptProblems(name); len(bad) > 0 {
-			e := Errorf(http.StatusConflict, CodeScriptsMissing, "the script of %s is missing or not executable on %d node(s)", name, len(bad))
-			e.Extra = map[string]any{"nodes": bad, "plugin": probeName(m.Target, m.Opts)}
+	var missingScripts []scriptCell
+	if m.Type == "EXEC" && !paused {
+		missingScripts = s.scriptProblems(name)
+		if !req.Force && len(missingScripts) > 0 {
+			e := Errorf(http.StatusConflict, CodeScriptsMissing, "the script of %s is missing or not executable on %d node(s), or a node is offline", name, len(missingScripts))
+			e.Extra = map[string]any{"nodes": missingScripts, "plugin": probeName(m.Target, m.Opts)}
 			return nil, e
 		}
 	}
 	auditOf(r).target = name
-	changed, err := s.app.SetLocalPaused([]string{name}, paused, authOf(r).user)
+	siteLocal := true
+	changed := 0
+	if m.Type == "EXEC" && !paused && m.Disabled && !s.app.IsMember() && len(missingScripts) == 0 {
+		// New EXEC checks start with shared disabled=yes until scripts are
+		// deployed; enabling on the master once all nodes have the script
+		// clears shared disabled so members resume too.
+		if _, err := s.editConfig(r, "enable "+name, s.guardSave(authOf(r), func(f *config.File) error {
+			return f.SetOpts(name, map[string]string{"disabled": ""})
+		})); err != nil {
+			return nil, err
+		}
+		siteLocal = false
+		changed = 1
+	}
+	localChanged, err := s.app.SetLocalPaused([]string{name}, paused, authOf(r).user)
 	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			return nil, notFound("monitor")
 		}
 		return nil, err
 	}
+	if localChanged > changed {
+		changed = localChanged
+	}
 	return map[string]any{
 		"name":       name,
 		"paused":     s.app.EffectivelyPaused(name),
 		"changed":    changed,
-		"site_local": true,
+		"site_local": siteLocal,
 		"etag":       s.recordETags()[name],
 	}, nil
 }

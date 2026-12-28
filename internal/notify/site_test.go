@@ -27,12 +27,16 @@ func TestSiteInMessages(t *testing.T) {
 // cannot be told apart.
 func TestDefaultSiteNameIsNamed(t *testing.T) {
 	m := &Message{Kind: "SYSTEM", Title: "Peer b unreachable", Body: "y", Lang: "en", Site: "unagikuma"}
-	if title, _ := Render(m); !strings.Contains(title, "[unagikuma]") {
+	if title, _ := Render(m); !strings.Contains(title, "[unagikuma]") || strings.Contains(title, "[unagikuma] [Unagikuma]") {
 		t.Fatalf("title %q", title)
 	}
 	m = &Message{Kind: "PROBLEM", Monitor: "web", Status: "critical", Reason: "timeout", Lang: "en", Site: "unagikuma"}
-	if title, _ := Render(m); !strings.Contains(title, "[unagikuma]") {
+	if title, _ := Render(m); !strings.Contains(title, "[unagikuma]") || strings.Contains(title, "[unagikuma] [Unagikuma]") {
 		t.Fatalf("title %q", title)
+	}
+	m = &Message{Kind: "PROBLEM", Monitor: "web", Status: "critical", Reason: "timeout", Lang: "en", Site: "Acme", Brand: "Acme"}
+	if title, _ := Render(m); !strings.Contains(title, "[Acme]") || strings.Contains(title, "[Acme] [Acme]") {
+		t.Fatalf("brand title %q", title)
 	}
 }
 

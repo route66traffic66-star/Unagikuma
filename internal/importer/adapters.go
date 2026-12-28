@@ -39,8 +39,9 @@ type adapterMonitor struct {
 	// typ is the record type to build: "" or "HTTP", "PING", "TCP", "DNS".
 	typ string
 	// HTTP extras (Gatus conditions): a text the body must have, one it
-	// must not have, JSON path check, certificate days.
+	// must not have, JSON path check, assertions, certificate days.
 	keyword, absent, jsonPath, jsonExpect, jsonExpectNum, certDays string
+	asserts                                                        []string
 	// DNS extras: the name to look up, its type, and (in expect) the
 	// answer that must come back.
 	query, qtype string
@@ -256,6 +257,9 @@ func adapterRecord(source, name string, m adapterMonitor, keys []string, r *Resu
 		add("json-path", m.jsonPath)
 		add("json-expect", m.jsonExpect)
 		add("json-expect-num", m.jsonExpectNum)
+		for i, a := range m.asserts {
+			add("assert."+strconv.Itoa(i+1), a)
+		}
 		add("cert-days", m.certDays)
 	case "DNS":
 		add("query", m.query)

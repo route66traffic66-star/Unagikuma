@@ -786,8 +786,12 @@ func (b *kumaSpec) http() bool {
 		it.Type = "HTTP keyword"
 	case "json-query":
 		it.Type = "HTTP JSON"
-		b.add("json-path", m.JSONPath)
-		b.jsonCompare()
+		if m.JSONOp == "!=" && m.JSONPath != "" && m.ExpectedValue != "" && !strings.ContainsAny(m.JSONPath, " \t\r\n") {
+			b.add("assert.1", "json "+m.JSONPath+" ne "+m.ExpectedValue)
+		} else {
+			b.add("json-path", m.JSONPath)
+			b.jsonCompare()
+		}
 	case "real-browser":
 		b.degraded("Uptime Kuma loaded it in a browser; here it is a plain HTTP check (no JavaScript).", "")
 	}

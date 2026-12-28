@@ -57,7 +57,15 @@ func (s *Server) scriptReport() ([]scriptCheck, []nodeScripts, int) {
 		c := scriptCheck{Monitor: m.Name, Plugin: probe.PluginOf(m.Target, m.Opts), Area: m.Area, Paused: s.app.EffectivelyPaused(m.Name)}
 		nodes := m.Nodes
 		if len(nodes) == 0 {
-			nodes = []string{self}
+			for _, n := range order {
+				if nd := cfg.FindNode(n); nd != nil && !nd.Probe {
+					continue
+				}
+				nodes = append(nodes, n)
+			}
+			if len(nodes) == 0 {
+				nodes = []string{self}
+			}
 		}
 		hashes := map[string]int{}
 		for _, n := range nodes {
@@ -127,7 +135,9 @@ func (s *Server) scripts(w http.ResponseWriter, r *http.Request) (any, error) {
 	return map[string]any{"dirs": probe.PluginDirs(), "checks": checks, "nodes": nodes, "problems": problems}, nil
 }
 
-// scriptProblems says which nodes cannot run a monitor's script.
+// scriptProblems says which nodes cannot run a monitor's script, or
+// are offline so whether they have it is unknown: enabling refuses
+// either way unless forced.
 func (s *Server) scriptProblems(name string) []scriptCell {
 	checks, _, _ := s.scriptReport()
 	for _, c := range checks {
@@ -136,7 +146,7 @@ func (s *Server) scriptProblems(name string) []scriptCell {
 		}
 		var bad []scriptCell
 		for _, n := range c.Nodes {
-			if n.State == "missing" || n.State == "not_executable" {
+			if n.State == "missing" || n.State == "not_executable" || n.State == "offline" {
 				bad = append(bad, n)
 			}
 		}

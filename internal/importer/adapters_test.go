@@ -148,3 +148,32 @@ func TestGatusHTTPGeneratedConfig(t *testing.T) {
 		t.Fatal(r.Text)
 	}
 }
+
+func TestJSONNotEqualImportsAsAssert(t *testing.T) {
+	// Gatus [BODY].status != error maps directly to assert.1="json status ne error" without degrading.
+	gatusYAML := `endpoints:
+  - name: API health
+    url: https://api.example.com/health
+    interval: 30s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status != error"
+`
+	r, err := Gatus([]byte(gatusYAML), nil, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Monitors != 1 || !strings.Contains(r.Text, `assert.1="json status ne error"`) || len(r.Items) != 1 || r.Items[0].Status != StatusImported {
+		t.Fatalf("gatus json != not mapped cleanly:\n%s\nitems=%+v", r.Text, r.Items)
+	}
+
+	// Uptime Kuma json-query with != maps directly to assert.1="json $.status ne error" without degrading.
+	kumaJSON := `{"version":"1.23.0","monitorList":[{"id":1,"name":"API JSON","type":"json-query","url":"https://api.example.com/health","interval":60,"jsonPath":"$.status","jsonPathOperator":"!=","expectedValue":"error","active":true}]}`
+	rk, err := Kuma([]byte(kumaJSON), nil, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rk.Monitors != 1 || !strings.Contains(rk.Text, `assert.1="json $.status ne error"`) || len(rk.Items) != 1 || rk.Items[0].Status != StatusImported {
+		t.Fatalf("kuma json != not mapped cleanly:\n%s\nitems=%+v", rk.Text, rk.Items)
+	}
+}

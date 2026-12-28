@@ -454,6 +454,14 @@ func (cs *gatusCond) bodyPath(cond string) {
 	g := gatusPathRe.FindStringSubmatch(cond)
 	path := strings.TrimPrefix(g[1], ".")
 	op, val := g[2], unquote(strings.TrimSpace(g[3]))
+	if op == "!=" {
+		if val != "" && !strings.ContainsAny(path, " \t\r\n") && len(m.asserts) < 6 {
+			m.asserts = append(m.asserts, "json "+path+" ne "+val)
+			return
+		}
+		m.note("The condition "+strconv.Quote(cond)+" was not carried over: this form of forbidding a value at a place in the reply has no equivalent here.", "")
+		return
+	}
 	if cs.pathSet {
 		m.note("The condition "+strconv.Quote(cond)+" was not carried over: a check here can look at one place in the reply (json-path is already set).", "")
 		return
@@ -461,9 +469,6 @@ func (cs *gatusCond) bodyPath(cond string) {
 	switch {
 	case op == "==":
 		m.jsonPath, m.jsonExpect = path, val
-	case op == "!=":
-		m.note("The condition "+strconv.Quote(cond)+" was not carried over: a value at a place in the reply can be required, but not forbidden.", "")
-		return
 	default:
 		if _, err := strconv.ParseFloat(val, 64); err != nil {
 			m.note("The condition "+strconv.Quote(cond)+" was not carried over: the comparison is not a number.", "")

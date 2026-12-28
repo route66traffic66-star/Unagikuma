@@ -38,7 +38,7 @@ func TestDemoLooksLikeALiveServerAndKeepsTheTopFree(t *testing.T) {
 	if regexp.MustCompile(`(^|[{;])\s*top:`).MatchString(m) || strings.Contains(m, "inset-block-start") {
 		t.Errorf("the demo notice is pinned to the top and covers the styles' top bars: %s", m)
 	}
-	if strings.Contains(string(sh), `[data-style="retail"] .side{top`) {
+	if regexp.MustCompile(`\[data-style="[^"]+"\]\s*\.side\{top`).Match(sh) {
 		t.Error("build.sh still shifts a style's sidebar around a top banner")
 	}
 }
