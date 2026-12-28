@@ -21,7 +21,14 @@ const PREVIEW_LOGO = 'unagikuma.preview.logo';
 const previewListeners = new Set();
 export const PREVIEW_LOGO_MAX = 200 * 1024;
 export function onPreviewChange(f) { previewListeners.add(f); return () => previewListeners.delete(f); }
-export function previewStyle() { return sessionGet(PREVIEW_STYLE) || ''; }
+// Styles a release removed: a browser that kept or previewed one still
+// holds its name, and it is pruned instead of being worn or listed.
+const REMOVED_STYLES = new Set(['retail']);
+export function previewStyle() {
+  const v = sessionGet(PREVIEW_STYLE) || '';
+  if (REMOVED_STYLES.has(v)) { sessionSet(PREVIEW_STYLE, ''); return ''; }
+  return v;
+}
 export function previewLogo() {
   const v = sessionGet(PREVIEW_LOGO) || '';
   return /^data:image\/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= PREVIEW_LOGO_MAX * 2 ? v : '';
@@ -89,8 +96,13 @@ export function applyStyle(id) {
 // The style last used in this browser, until the server says otherwise.
 export function applyCachedStyle() {
   const v = storage();
+  if (REMOVED_STYLES.has(v)) {
+    storageSet(CACHE, '');
+    storageSet(CHROME_CACHE, '');
+    return;
+  }
   if (v && v !== 'classic') {
-    brand.styles = [...brand.styles, { id: v, allowed: true, chrome: storageGet(CHROME_CACHE) || 'side' }];
+    brand.styles = [...brand.styles, { id: v, allowed: true, cached: true, chrome: storageGet(CHROME_CACHE) || 'side' }];
     applyStyle(v);
   }
 }
@@ -109,6 +121,18 @@ export async function loadBrand() {
   try {
     const b = await get('/brand');
     Object.assign(brand, b);
+    // The server's list is the one that counts: a cached style it does
+    // not name, or may not keep here, and a preview of a style that is
+    // gone are pruned, not worn or listed.
+    const cached = storage();
+    if (cached && cached !== previewStyle() && !brand.styles.some(s => s.id === cached && s.allowed)) {
+      storageSet(CACHE, '');
+      storageSet(CHROME_CACHE, '');
+    }
+    if (previewStyle() && !brand.styles.some(s => s.id === previewStyle())) {
+      sessionSet(PREVIEW_STYLE, '');
+      for (const f of previewListeners) f();
+    }
     setProduct(b.name);
     setInstallTheme(b.theme);
     changed = typeof b.rev === 'string' && b.rev !== brandRevision;
@@ -143,11 +167,9 @@ export function currentStyle() {
 
 // setMyStyle keeps the account's choice ('' to follow the default).
 export async function setMyStyle(id) {
-  const p = await get('/preferences').catch(() => ({}));
-  const next = { ...(p || {}) };
-  delete next.user;
-  if (id) next.style = id; else delete next.style;
-  await put('/preferences', next);
+  // One key: the server merges it, so a kept theme the view hides
+  // while unregistered is not erased by changing the style.
+  await put('/preferences', { style: id || '' });
   mine = id;
   applyStyle(currentStyle());
 }
@@ -166,6 +188,8 @@ export function signedOut() {
   sessionSet(PREVIEW_STYLE, '');
   sessionSet(PREVIEW_LOGO, '');
   sessionSet(PREVIEW_THEME, '');
+  brand.styles = brand.styles.filter(s => !s.cached);
+  for (const f of previewListeners) f();
   applyStyle(currentStyle());
   applySkin('');
 }
@@ -199,7 +223,11 @@ let restorePalette = () => {};
 // is previewed in this tab only.
 export const BRAND_THEME = 'brand';
 const PREVIEW_THEME = 'unagikuma.preview.theme';
-export function previewTheme() { return sessionGet(PREVIEW_THEME) || ''; }
+export function previewTheme() {
+  const v = sessionGet(PREVIEW_THEME) || '';
+  if (v && !parseTheme(v)) { sessionSet(PREVIEW_THEME, ''); return ''; }
+  return v;
+}
 // setPreviewTheme wears a colour theme in this tab without keeping it.
 export function setPreviewTheme(word) {
   sessionSet(PREVIEW_THEME, word || '');
@@ -283,14 +311,18 @@ export async function applyPublicTheme() {
   wear();
   try { setInstallTheme((await get('/brand')).theme); } catch { /* keep the cached one */ }
 }
-export function applyCachedSkin() { installTheme = storageGet(THEME_CACHE) || ''; applySkin(storageGet(SKIN_CACHE)); }
+export function applyCachedSkin() {
+  installTheme = storageGet(THEME_CACHE) || '';
+  if (installTheme && !parseTheme(installTheme)) {
+    installTheme = '';
+    storageSet(THEME_CACHE, '');
+  }
+  applySkin(storageGet(SKIN_CACHE));
+}
 export async function setMySkin(word) {
   applySkin(word);
-  const p = await get('/preferences').catch(() => ({}));
-  const next = { ...(p || {}) };
-  delete next.user;
-  if (skin) next.skin = skin; else delete next.skin;
-  await put('/preferences', next);
+  // One key, merged by the server (see setMyStyle).
+  await put('/preferences', { skin });
 }
 // nextTheme is the word for the palette button. The free default cycles
 // brand.light -> country -> brand.dark. A colour theme (kept or

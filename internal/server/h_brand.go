@@ -222,7 +222,9 @@ func (s *Server) brandPut(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	// Branding (the name and images), a registered style and a
 	// registered colour theme all need a registered installation.
-	// Clearing a stored name stays possible unregistered.
+	// Clearing a stored name stays possible unregistered. Every value
+	// is checked before any of them is written: a refused write leaves
+	// the style, the theme and the name as they were.
 	if req.Style != nil {
 		v := *req.Style
 		if v != styleClassic && !s.styleKnown(v) {
@@ -231,11 +233,6 @@ func (s *Server) brandPut(w http.ResponseWriter, r *http.Request) (any, error) {
 		if !s.styleAllowed(v) {
 			return nil, registrationError(s)
 		}
-		if err := s.app.Store().SetSetting(styleDefaultKey, v); err != nil {
-			return nil, err
-		}
-		auditOf(r).note("style", v)
-		defer s.app.EmitBrand()
 	}
 	if req.Theme != nil {
 		v := *req.Theme
@@ -245,16 +242,30 @@ func (s *Server) brandPut(w http.ResponseWriter, r *http.Request) (any, error) {
 		if themeLocked(v) && !s.app.License().State().Registered {
 			return nil, registrationError(s)
 		}
-		if err := s.app.Store().SetSetting(themeDefaultKey, v); err != nil {
-			return nil, err
-		}
-		auditOf(r).note("theme", v)
-		defer s.app.EmitBrand()
 	}
 	if req.Name != nil {
 		if strings.TrimSpace(*req.Name) != "" && !s.app.License().State().Registered {
 			return nil, registrationError(s)
 		}
+		if err := app.ValidateBrandName(*req.Name); err != nil {
+			return nil, brandError(err)
+		}
+	}
+	if req.Style != nil {
+		if err := s.app.Store().SetSetting(styleDefaultKey, *req.Style); err != nil {
+			return nil, err
+		}
+		auditOf(r).note("style", *req.Style)
+		defer s.app.EmitBrand()
+	}
+	if req.Theme != nil {
+		if err := s.app.Store().SetSetting(themeDefaultKey, *req.Theme); err != nil {
+			return nil, err
+		}
+		auditOf(r).note("theme", *req.Theme)
+		defer s.app.EmitBrand()
+	}
+	if req.Name != nil {
 		if err := s.app.SetBrandName(*req.Name); err != nil {
 			return nil, brandError(err)
 		}

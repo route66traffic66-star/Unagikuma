@@ -3,6 +3,8 @@ package engine
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"sort"
 	"strconv"
@@ -411,15 +413,44 @@ func (e *Engine) takeUnsent(since time.Time) string {
 	return strings.Join(items, "; ")
 }
 
+// digestIncidentID is the standing incident a policy's summaries open
+// and close at incident-class channels (PagerDuty and kin key trigger
+// and resolve by it, falling back to the one-off DeliveryID). It must
+// not be the digest's own DeliveryID: that is fresh every summary, so a
+// recovery summary's resolve would name a different incident and leave
+// the original ticket open. One incident per policy: a storm is one
+// ticket, however many summaries it takes, and the all-back summary
+// closes it. A policy with a network chain has a second one for the
+// network summaries, so neither resolve closes the other's ticket;
+// without a network chain there is only the one summary stream, and
+// every summary names it, whatever the queue held. Derived, not
+// stored, so it survives restarts between the failure and the
+// recovery; seeded by the installation's stable identity, not by the
+// instance name, which the operator can rename in between. The
+// channel names are no part of it either: renaming a channel must not
+// orphan the ticket, and an escalation summary speaks for the same
+// standing incident as the policy's own.
+func (e *Engine) digestIncidentID(pol string, network bool) string {
+	scope := "service"
+	if network {
+		scope = "network"
+	}
+	sum := sha256.Sum256([]byte(e.cfg.InstallID + "\x00" + pol + "\x00" + scope))
+	return "digest-" + hex.EncodeToString(sum[:8])
+}
+
 // digest queues one summary notice standing for the notices q; chain
 // replaces the policy's channels (all of them notified) when set.
-func (e *Engine) digest(pol string, chain []string, title, status, body string, q []*Intent, now time.Time) {
+// network says the summary is the policy's network one, which stands
+// for its own incident (see digestIncidentID).
+func (e *Engine) digest(pol string, chain []string, network bool, title, status, body string, q []*Intent, now time.Time) {
 	prio := "high"
-	if status == StatusOK {
+	if status == StatusOK || allLow(q) {
 		prio = "low"
 	}
 	d := &Intent{Kind: "DIGEST", Policy: pol, CreatedAt: now, DueAt: now, Chain: chain, Covers: failuresIn(q),
-		Message: notify.Message{Kind: "DIGEST", Priority: prio, Status: status, Title: title, Body: body, Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang}}
+		Message: notify.Message{Kind: "DIGEST", Priority: prio, Status: status, Title: title, Body: body, Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang,
+			GlobalIncidentID: e.digestIncidentID(pol, network && len(e.policy(pol).Network) > 0)}}
 	e.enqueue(d)
 }
 
@@ -452,6 +483,12 @@ func (e *Engine) credit(in *Intent) {
 // coalesce applies storm control: when a policy's queue of undelivered
 // notices grows past notify.coalesce-queue, or one has been in it for longer
 // than notify.coalesce-wait, the queued notices are replaced by one digest.
+//
+// Notices merge only within the audience they were queued for: the
+// policy's own chain, or an escalation step's channels (Chain). Folding
+// an escalation into the policy's digest would tell the first chain
+// twice and the escalation channels never. A drill is never merged: it
+// proves a chain by travelling it as itself.
 func (e *Engine) coalesce(now time.Time) {
 	if len(e.localnet.Active()) > 0 {
 		// Notices held by a local outage are judged when it ends, not merged.
@@ -459,18 +496,33 @@ func (e *Engine) coalesce(now time.Time) {
 	}
 	maxQ := e.cfg.Tunables.Int("notify.coalesce-queue")
 	maxWait := e.cfg.Tunables.Duration("notify.coalesce-wait")
-	byPolicy := map[string][]*Intent{}
+	type audience struct {
+		policy, chain string
+	}
+	byAudience := map[audience][]*Intent{}
+	var order []audience
 	for _, in := range e.pendingIntents() {
-		if !in.held.IsZero() || in.System || in.Kind == "DIGEST" || in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 {
+		if !in.held.IsZero() || in.System || in.Message.DryRun || in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 {
 			continue // only untouched, mergeable notices
 		}
-		byPolicy[in.Policy] = append(byPolicy[in.Policy], in)
+		switch NoticeKind(in.Kind) {
+		case NoticeProblem, NoticeRepeat, NoticeReopen, NoticeEscalate, NoticeRecovery:
+		default:
+			continue // digests, drills, reports and the like stand alone
+		}
+		k := audience{in.Policy, strings.Join(in.Chain, "\x00")}
+		if byAudience[k] == nil {
+			order = append(order, k)
+		}
+		byAudience[k] = append(byAudience[k], in)
 	}
-	for pol, q := range byPolicy {
+	for _, k := range order {
+		pol, q := k.policy, byAudience[k]
 		slices.SortStableFunc(q, func(a, b *Intent) int { return a.queuedSince().Compare(b.queuedSince()) })
 		if len(q) <= maxQ && now.Sub(q[0].queuedSince()) <= maxWait {
 			continue
 		}
+		chain := q[0].Chain // the audience every notice of q was queued for
 		for _, in := range q {
 			if in.redo {
 				e.retell(in, now)
@@ -482,26 +534,48 @@ func (e *Engine) coalesce(now time.Time) {
 			e.decideIntent(in, LedMerged, "storm control: merged into a summary")
 		}
 		// Services first and urgent; network causes said as such, to the
-		// network team when the policy names one (network=).
+		// network team when the policy names one (network=), and the
+		// names resolving again to that same team, so its incident is
+		// the one closed.
 		service, dns := e.classify(q)
 		title, status, lines := e.summary(service)
 		body := e.text("digest_body", lines, e.cfg.BaseURL)
 		if len(dns) == 0 {
-			e.digest(pol, nil, title, status, body, q, now)
+			e.digest(pol, chain, false, title, status, body, q, now)
 			continue
 		}
-		netTitle, netBody := e.dnsSummary(dns)
+		netTitle, netStatus, netBody := e.dnsSummary(dns)
 		netChain := e.policy(pol).Network
 		switch {
 		case len(service) == 0:
-			e.digest(pol, netChain, netTitle, "", netBody, dns, now)
+			e.digest(pol, unionChain(chain, netChain), true, netTitle, netStatus, netBody, dns, now)
 		case len(netChain) > 0:
-			e.digest(pol, nil, title, status, body, service, now)
-			e.digest(pol, netChain, netTitle, "", netBody, dns, now)
+			e.digest(pol, chain, false, title, status, body, service, now)
+			e.digest(pol, unionChain(chain, netChain), true, netTitle, netStatus, netBody, dns, now)
+		case status == StatusOK && netStatus == StatusOK:
+			// All of it is back: one recovery, counted together.
+			t, _, l := e.summary(q)
+			e.digest(pol, chain, false, t, StatusOK, e.text("digest_body", l, e.cfg.BaseURL), q, now)
 		case status == StatusOK: // the names are the only failure
-			e.digest(pol, nil, netTitle, "", netBody+"\n\n"+body, q, now)
+			e.digest(pol, chain, false, netTitle, netStatus, netBody+"\n\n"+body, q, now)
 		default:
-			e.digest(pol, nil, title, status, body+"\n\n"+netBody, q, now)
+			e.digest(pol, chain, false, title, status, body+"\n\n"+netBody, q, now)
 		}
 	}
+}
+
+// unionChain is two audiences as one chain, each channel once: an
+// escalation summary about names that do not resolve is for the
+// escalation channels and the network team both.
+func unionChain(a, b []string) []string {
+	if len(a) == 0 {
+		return b
+	}
+	out := slices.Clone(a)
+	for _, c := range b {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

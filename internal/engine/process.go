@@ -145,6 +145,11 @@ func (e *Engine) judge(m *MonitorSpec, rt *monRuntime, nv NodeVote, res probe.Re
 			e.deps.FirstFailure(m.Name, m.DefHash, sites)
 		}
 		e.askMachine(m, true, now)
+	case rt.FailSince.IsZero():
+		// Still failing, but the streak's start was discarded (a resume
+		// after a pause, a redefinition): this check is where the
+		// problem now begins.
+		rt.FailSince = end
 	}
 	switch {
 	case v.Kind == VerdictUnknown:

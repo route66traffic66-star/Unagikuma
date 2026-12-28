@@ -40,7 +40,7 @@ const WIDTH = 390, HEIGHT = 844;
     await step('so does every other address', async () => {
       const id = await page.evaluate(async () => (await (await fetch('api/v1/incidents?state=unhandled')).json()).items[0].id);
       for (const [hash, sel] of [['#/incidents/' + id, '.pm'], ['#/expiry', '.tabs a.on[href="#/expiry"]'], ['#/config/edit', '.editor.readonly'], ['#/events', '.page'],
-        ['#/monitors/bad1', '.mon-hero'], ['#/settings/registration', '.page'], ['#/nodes', '.page']]) {
+        ['#/monitors/bad1', '.mon-hero'], ['#/settings/registration', 'textarea.ltr.mono'], ['#/nodes', '.page']]) {
         await open(hash);
         await page.locator(sel).first().waitFor();
         await page.waitForTimeout(300);

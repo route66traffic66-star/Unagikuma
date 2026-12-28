@@ -55,6 +55,11 @@ func (e *Engine) apply(cfg Config) {
 			// definition.
 			if !e.hasOpenIncident(m.Name) {
 				rt.State, rt.LastChange = NewState(), now
+				// The soft failure or slow streak of the old definition
+				// is discarded with its state: a problem under the new
+				// definition begins with its own first bad check, not
+				// with one from before the redefinition.
+				rt.FailSince, rt.SlowSince = time.Time{}, time.Time{}
 			}
 			rt.DefHash, rt.Since = m.DefHash, now
 			e.saveState(m.Name, rt)
@@ -64,6 +69,13 @@ func (e *Engine) apply(cfg Config) {
 		if old := oldMon[m.Name]; old != nil && old.Paused && !m.Paused {
 			rt.Since = now // resumed: watched again from now
 			resumed = true
+			if !e.hasOpenIncident(m.Name) {
+				// No problem was open when it was paused, so none began
+				// before the pause: the first bad check after the resume
+				// starts the problem, however long the pause was. An
+				// open incident keeps its own start.
+				rt.FailSince, rt.SlowSince = time.Time{}, time.Time{}
+			}
 		}
 		if m.Paused || m.passive() {
 			e.sched.Remove(m.Name)

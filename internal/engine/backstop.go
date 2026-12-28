@@ -29,8 +29,17 @@ import (
 // carry it. Only messages about the system itself, drills, tests,
 // reports and the summaries are never held.
 
+// foldedKey is the audience held alerts were queued for: a policy, and
+// within it the policy's own chain or an escalation step's channels.
+// Folding an escalation into the policy's summary would tell the first
+// chain twice and the escalation channels never.
+type foldedKey struct {
+	policy, chain string
+}
+
 type backstopBuf struct {
 	first time.Time
+	chain []string
 	ins   []*Intent
 }
 
@@ -155,10 +164,10 @@ func (e *Engine) backstop(in *Intent, now time.Time) bool {
 	if full == "" {
 		return false
 	}
-	key := in.Policy
+	key := foldedKey{in.Policy, strings.Join(in.Chain, "\x00")}
 	b := e.folded[key]
 	if b == nil {
-		b = &backstopBuf{first: now}
+		b = &backstopBuf{first: now, chain: in.Chain}
 		e.folded[key] = b
 	}
 	b.ins = append(b.ins, in)
@@ -169,33 +178,44 @@ func (e *Engine) backstop(in *Intent, now time.Time) bool {
 	return true
 }
 
-// flushBackstop sends the digest of each policy whose folded alerts have
-// waited a whole window.
+// flushBackstop sends the digest of each audience whose folded alerts
+// have waited a whole window.
 func (e *Engine) flushBackstop(now time.Time) {
 	win := e.cfg.Tunables.Duration("notify.backstop-window")
-	for _, pol := range slices.Sorted(maps.Keys(e.folded)) {
-		b := e.folded[pol]
+	keys := slices.SortedFunc(maps.Keys(e.folded), func(a, b foldedKey) int {
+		return cmp.Or(cmp.Compare(a.policy, b.policy), cmp.Compare(a.chain, b.chain))
+	})
+	for _, key := range keys {
+		b := e.folded[key]
 		if now.Sub(b.first) < win {
 			continue
 		}
-		delete(e.folded, pol)
-		e.sendBackstop(pol, b.ins, now)
+		delete(e.folded, key)
+		e.sendBackstop(key.policy, b.chain, b.ins, now)
 	}
 }
 
-func (e *Engine) sendBackstop(pol string, ins []*Intent, now time.Time) {
-	var ids []int64
+func (e *Engine) sendBackstop(pol string, chain []string, ins []*Intent, now time.Time) {
 	var mons []string
 	for _, in := range ins {
-		switch NoticeKind(in.Kind) {
-		case NoticeProblem, NoticeRepeat, NoticeReopen:
-			ids = append(ids, in.about()...)
-		}
 		for _, m := range in.monitors() {
 			if !slices.Contains(mons, m) {
 				mons = append(mons, m)
 			}
 		}
+	}
+	// A summary of recoveries only is a recovery, and one of minor
+	// problems only is minor: neither may page as a fresh failure.
+	// It names no standing incident of its own: the folded alerts
+	// were each about their own incident, and pinning every batch to
+	// one id would let a later batch hide inside an earlier batch's
+	// still-open ticket at an incident-class channel.
+	_, down, back := standing(ins)
+	prio, status := "high", ""
+	if down == 0 && back > 0 {
+		prio, status = "low", StatusOK
+	} else if allLow(ins) {
+		prio = "low"
 	}
 	// Every alert, ordered by where its target is: neighbours stay
 	// together, so a switch or a link shows as one run of addresses.
@@ -214,8 +234,8 @@ func (e *Engine) sendBackstop(pol string, ins []*Intent, now time.Time) {
 		}
 		lines = append(lines, line)
 	}
-	d := &Intent{Kind: "DIGEST", Policy: pol, CreatedAt: now, DueAt: now, Covers: ids,
-		Message: notify.Message{Kind: "DIGEST", Priority: "high", Title: e.text("backstop_title", len(ins)),
+	d := &Intent{Kind: "DIGEST", Policy: pol, Chain: chain, CreatedAt: now, DueAt: now, Covers: failuresIn(ins),
+		Message: notify.Message{Kind: "DIGEST", Priority: prio, Status: status, Title: e.text("backstop_title", len(ins)),
 			Body: e.text("digest_body", lines, e.cfg.BaseURL), Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang}}
 	if e.enqueue(d) {
 		e.decide(Decision{At: now, IntentID: d.ID, Kind: "DIGEST", Step: LedQueued, Recipients: d.Delivery.Channels(),

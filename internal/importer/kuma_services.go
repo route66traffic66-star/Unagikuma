@@ -182,8 +182,9 @@ func (b *kumaSpec) mqtt() bool {
 	if m.MQTTTopic != "" {
 		b.add("topic", m.MQTTTopic)
 		if m.MQTTCheck == "json-query" {
-			b.add("json-path", m.JSONPath)
-			b.jsonCompare()
+			b.jsonCheck(false)
+		} else if m.MQTTExpect == "" {
+			b.degraded("The message it waits for is empty in Uptime Kuma, so no text is looked for.", "Set keyword= on it to the text that matters.")
 		} else {
 			b.add("keyword", m.MQTTExpect)
 		}
@@ -242,8 +243,7 @@ func (b *kumaSpec) mongodb() bool {
 			b.add("database", db)
 		}
 		if m.JSONPath != "" {
-			b.add("json-path", m.JSONPath)
-			b.jsonCompare()
+			b.jsonCheck(false)
 		}
 	}
 	return true

@@ -48,7 +48,7 @@ func (s *Server) allowsMonitor(ai *authInfo, name string) bool {
 	if !ai.restricted() {
 		return true
 	}
-	m := s.app.EffectiveConfig().FindMonitor(name)
+	m := s.findMonitor(name) // shared, or this site's own zone
 	return m != nil && ai.allowsArea(m.Area) && (ai.group == nil || ai.group.writes(m.Group))
 }
 

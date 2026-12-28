@@ -224,6 +224,56 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) (any, er
 	return res, err
 }
 
+// prefsView is the preferences as they are shown: only the keys an
+// account may hold, each a short word. A colour theme that may not be
+// worn here (a registered one while the installation is not, or a
+// removed theme's name) and a style that is not there any more (a
+// removed style's name) are left out; the stored word of a registered
+// theme or style stays, and is worn again on registering.
+func (s *Server) prefsView(m map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"style", "lang", "timezone", "skin"} {
+		v, ok := m[k].(string)
+		if !ok || v == "" || !prefKey.MatchString(v) {
+			continue
+		}
+		if k == "skin" && !s.themeAllowed(v) {
+			continue
+		}
+		if k == "style" && !s.styleKnown(v) {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// storedPrefs is the account's kept preferences, pruned of what no
+// longer exists (a removed style or theme, a key that is not kept):
+// merging a write into them must not keep a deleted name alive, and
+// must not lose a registered theme or style that the view hides while
+// the installation is not registered.
+func (s *Server) storedPrefs(userID int64) map[string]any {
+	raw, _ := s.app.Store().Prefs(userID)
+	var m map[string]any
+	_ = json.Unmarshal([]byte(raw), &m)
+	out := map[string]any{}
+	for _, k := range []string{"style", "lang", "timezone", "skin"} {
+		v, ok := m[k].(string)
+		if !ok || v == "" || !prefKey.MatchString(v) {
+			continue
+		}
+		if k == "skin" && !themeKnown(v) {
+			continue
+		}
+		if k == "style" && !s.styleKnown(v) {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
 func (s *Server) prefsGet(w http.ResponseWriter, r *http.Request) (any, error) {
 	ai := authOf(r)
 	se, err := s.sessionUser(r)
@@ -232,10 +282,7 @@ func (s *Server) prefsGet(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	var m map[string]any
 	_ = json.Unmarshal([]byte(se), &m)
-	if v, _ := m["skin"].(string); !s.themeAllowed(v) {
-		delete(m, "skin")
-	}
-	return m, nil
+	return s.prefsView(m), nil
 }
 
 func (s *Server) sessionUser(r *http.Request) (string, error) {
@@ -254,12 +301,19 @@ func (s *Server) sessionUser(r *http.Request) (string, error) {
 // style, language, time zone and colour theme (key "skin"), each a short word.
 var prefKey = regexp.MustCompile(`^[A-Za-z0-9_+./-]{0,64}$`)
 
+// prefsPut merges the values it carries into the account's kept
+// preferences: a key it does not name keeps its value (a registered
+// theme the view hides while unregistered is not erased by an
+// unrelated change), and a key set to "" is cleared. Naming a style or
+// a colour theme that does not exist is refused; naming a registered
+// one that is already kept is not a new keeping, so an unrelated
+// change that repeats it goes through while unregistered.
 func (s *Server) prefsPut(w http.ResponseWriter, r *http.Request) (any, error) {
 	var req map[string]any
 	if err := decodeJSON(r, 4<<10, &req); err != nil {
 		return nil, err
 	}
-	m := map[string]any{}
+	changes := map[string]string{}
 	for k, v := range req {
 		str, ok := v.(string)
 		switch {
@@ -268,33 +322,37 @@ func (s *Server) prefsPut(w http.ResponseWriter, r *http.Request) (any, error) {
 		case !ok || !prefKey.MatchString(str):
 			return nil, Errorf(http.StatusBadRequest, CodeInvalid, "preference %s must be a short name (letters, digits and _ + . / -)", k)
 		}
-		if str != "" {
-			m[k] = str
-		}
+		changes[k] = str
 	}
-	if v, ok := m["lang"].(string); ok {
-		m["lang"] = i18n.Normalize(v)
+	if v, ok := changes["lang"]; ok && v != "" {
+		changes["lang"] = i18n.Normalize(v)
 	}
-	// A colour theme that does not exist (a removed theme's name) is
-	// refused. A registered colour theme is kept for the account only
-	// where the installation is registered; the default green and its
-	// modes are free.
-	if v, _ := m["skin"].(string); !themeKnown(v) {
+	stored := s.storedPrefs(authOf(r).userID)
+	if v := changes["style"]; v != "" && !s.styleKnown(v) {
+		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no style %q", v)
+	}
+	if v := changes["skin"]; v != "" && !themeKnown(v) {
 		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no colour theme %q", v)
 	}
-	if v, _ := m["skin"].(string); themeLocked(v) && !s.app.License().State().Registered {
+	if v := changes["skin"]; themeLocked(v) && v != stored["skin"] && !s.app.License().State().Registered {
 		return nil, registrationError(s)
 	}
-	// A registered style is looked at in the console for the session; keeping
-	// it for the account needs a registered installation.
-	if v, _ := m["style"].(string); v != "" && s.styleRegistered(v) && !s.styleAllowed(v) {
+	if v := changes["style"]; v != "" && v != stored["style"] && s.styleRegistered(v) && !s.styleAllowed(v) {
 		return nil, registrationError(s)
+	}
+	m := stored
+	for k, v := range changes {
+		if v == "" {
+			delete(m, k)
+		} else {
+			m[k] = v
+		}
 	}
 	b, _ := json.Marshal(m)
 	if err := s.app.Store().SetPrefs(authOf(r).userID, string(b)); err != nil {
 		return nil, err
 	}
-	return m, nil
+	return s.prefsView(m), nil
 }
 
 func (s *Server) languages(w http.ResponseWriter, r *http.Request) (any, error) {

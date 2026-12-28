@@ -387,3 +387,34 @@ func TestForeignParentCannotSuppressLocalIncident(t *testing.T) {
 		t.Fatal("foreign parent suppressed local incident")
 	}
 }
+
+// The lost-node explanation follows what the other sites say now, not
+// what they said when the incident opened.
+func TestLostPeerExplanationFollowsTheOthers(t *testing.T) {
+	sink := newMemSink()
+	now := t0
+	e := New(Deps{Sink: sink, Clock: func() time.Time { return now }})
+	ts, _ := tunables.New(map[string]string{"localnet.enabled": "off", "cluster.startup-grace": "0s"})
+	cfg := Config{Self: "m", Lang: "en", Location: time.UTC, Tunables: ts}
+	for _, n := range []string{"m", "a", "b"} {
+		cfg.Nodes = append(cfg.Nodes, NodeSpec{Name: n, Probe: true})
+	}
+	e.Apply(cfg)
+	e.onNodeState(NodeStatus{Node: "a", Online: true})
+	e.onNodeState(NodeStatus{Node: "b", Online: true, Reach: map[string]bool{"a": false, "m": true}})
+	e.onNodeState(NodeStatus{Node: "a", Online: false})
+	now = now.Add(2 * time.Minute)
+	e.checkNodes(now)
+	inc, ok := sink.open(IncidentSystem, nodeOfflineKey("a"))
+	if !ok || !strings.Contains(inc.Detail, "most likely down") {
+		t.Fatalf("at open: %+v", inc)
+	}
+	// b reaches a again: a is running, only this site's path is broken.
+	e.onNodeState(NodeStatus{Node: "b", Online: true, Reach: map[string]bool{"a": true, "m": true}})
+	now = now.Add(time.Minute)
+	e.checkNodes(now)
+	inc, _ = sink.open(IncidentSystem, nodeOfflineKey("a"))
+	if strings.Contains(inc.Detail, "most likely down") || !strings.Contains(inc.Detail, "but b can") {
+		t.Fatalf("stale explanation kept: %q", inc.Detail)
+	}
+}

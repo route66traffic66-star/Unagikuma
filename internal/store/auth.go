@@ -736,6 +736,16 @@ func (s *Store) DeleteSession(id string) error {
 	return err
 }
 
+// Prefs reads a user's UI preferences (JSON, "" when none are kept).
+func (s *Store) Prefs(userID int64) (string, error) {
+	var prefs sql.NullString
+	err := s.core.QueryRow(`SELECT prefs FROM users WHERE id=?`, userID).Scan(&prefs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return prefs.String, err
+}
+
 // SetPrefs stores a user's UI preferences (JSON).
 func (s *Store) SetPrefs(userID int64, prefs string) error {
 	s.wmu.Lock()

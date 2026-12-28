@@ -86,9 +86,11 @@ func (e *Engine) SendDailyReport() Report {
 	return r
 }
 
-// SystemMonitors are the monitors the installation adds for its own
-// connectivity (the gateways): reports leave them out of the hosts and
-// services they count, the local-outage logic watches them.
+// SystemMonitors are the names of the monitors the installation adds for
+// its own connectivity (the gateways). Whether a record of one of those
+// names is really the installation's own is the seeding's word, carried
+// on MonitorSpec.Gateway: a user's own monitor of the same name counts
+// in reports like any other.
 var SystemMonitors = map[string]bool{"lan-gateway": true, "internet-gateway": true}
 
 // badServices are the report's lines about what is not OK, max of them: a
@@ -144,8 +146,8 @@ func (e *Engine) report(now time.Time, policy string) Report {
 		}
 		rows[n] = r
 		m := e.monitors[n]
-		if SystemMonitors[n] {
-			continue
+		if m.Gateway {
+			continue // the installation's own gateway: not a counted service
 		}
 		host := m.Host
 		if host == "" {

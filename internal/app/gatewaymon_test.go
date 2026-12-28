@@ -247,10 +247,22 @@ func TestGatewayMonitorWaitsForAnAnswer(t *testing.T) {
 }
 
 // The engine is told which pings are the gateway's own, so that it can take
-// a silent gateway that passes traffic for a working one.
+// a silent gateway that passes traffic for a working one. A record the
+// seeding never claimed is the user's own, whatever it is called: it is
+// judged by its replies alone.
 func TestTheEngineKnowsAGatewayMonitor(t *testing.T) {
 	a, _, _, _ := newApp(t, "$FILE revision=2026010101\nlan-gateway IN PING 192.168.1.1\ninternet-gateway IN HTTP http://192.168.1.2/\nrouter IN PING 192.168.1.1 share=yes\n")
 	defer a.store.Close()
+	for _, m := range a.engineConfig(a.applied.Load()).Monitors {
+		if m.Gateway {
+			t.Errorf("%s: Gateway %v, want false for a record the seeding never claimed", m.Name, m.Gateway)
+		}
+	}
+	// Once the seeding has claimed it (its address marker is stored), the
+	// same record is the installation's gateway monitor.
+	if err := a.store.SetSetting("auto_monitor_lan_gateway", "192.168.1.1"); err != nil {
+		t.Fatal(err)
+	}
 	for _, m := range a.engineConfig(a.applied.Load()).Monitors {
 		if m.Gateway != (m.Name == "lan-gateway") {
 			t.Errorf("%s: Gateway %v", m.Name, m.Gateway)

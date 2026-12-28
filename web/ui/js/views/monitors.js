@@ -47,14 +47,16 @@ const PAGE = 200;
 
 const hasSites = (r) => !!(r.observations && r.observations.rows && r.observations.rows.length);
 
-// failingFirst moves the gateways the list starts with behind what fails, as
-// long as they are fine: a phone shows few rows at once.
+// failingFirst moves what fails ahead of the gateways the list starts
+// with: a phone shows few rows at once. It is a stable partition, so a
+// gateway that is pending, paused or fine here but failing at another
+// site does not hold the failures behind the gateway block, and the
+// order inside each part is the list's own.
 const FAILING = new Set(['critical', 'unknown', 'unreachable', 'degraded']);
-function failingFirst(rows) {
-  const n = rows.findIndex(r => r.status !== 'ok' || sitesDisagree(r.observations));
-  if (n <= 0 || !FAILING.has(rows[n].status)) return rows;
-  const end = rows.findLastIndex(r => FAILING.has(r.status)) + 1;
-  return [...rows.slice(n, end), ...rows.slice(0, n), ...rows.slice(end)];
+export function failingFirst(rows) {
+  const bad = [], rest = [];
+  for (const r of rows) (FAILING.has(r.status) || sitesDisagree(r.observations) ? bad : rest).push(r);
+  return bad.length && rest.length ? [...bad, ...rest] : rows;
 }
 
 export function Monitors({ query, phone }) {

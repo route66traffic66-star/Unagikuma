@@ -251,8 +251,8 @@ func KumaWithWAL(data, wal []byte, existing *config.Config, o Options) (*Result,
 		}
 	}
 	source := "Uptime Kuma"
-	if bk.Version != "" {
-		source += " " + bk.Version
+	if v := headerText(bk.Version); v != "" {
+		source += " " + v
 	}
 	res := &Result{Secrets: map[string]string{}, Area: o.Area, Users: users, Source: source, File: o.File, When: o.now(), PushTokens: map[string]string{}, totalNow: o.TotalNow, totalLimit: o.TotalLimit}
 	defInterval := "1m" // the built-in default of a new configuration file
@@ -778,20 +778,20 @@ func (b *kumaSpec) http() bool {
 	}
 	switch m.Type {
 	case "keyword":
-		if m.InvertKeyword {
+		it.Type = "HTTP keyword"
+		switch {
+		case m.Keyword == "":
+			// An empty keyword (wanted or unwanted) would silently
+			// become a plain HTTP check that passes everything.
+			b.degraded("Its keyword is empty in Uptime Kuma, so no text is looked for in the reply.", "Set keyword= or absent= on it to the text that matters.")
+		case bool(m.InvertKeyword):
 			b.add("absent", m.Keyword) // the text must not be there
-		} else {
+		default:
 			b.add("keyword", m.Keyword)
 		}
-		it.Type = "HTTP keyword"
 	case "json-query":
 		it.Type = "HTTP JSON"
-		if m.JSONOp == "!=" && m.JSONPath != "" && m.ExpectedValue != "" && !strings.ContainsAny(m.JSONPath, " \t\r\n") {
-			b.add("assert.1", "json "+m.JSONPath+" ne "+m.ExpectedValue)
-		} else {
-			b.add("json-path", m.JSONPath)
-			b.jsonCompare()
-		}
+		b.jsonCheck(true)
 	case "real-browser":
 		b.degraded("Uptime Kuma loaded it in a browser; here it is a plain HTTP check (no JavaScript).", "")
 	}
@@ -810,10 +810,41 @@ func (b *kumaSpec) http() bool {
 	return true
 }
 
+// jsonCheck carries a JSON path and what is expected there. A path
+// outside the subset the probe reads (a wildcard, a recursive
+// descent, a filter, a huge index) and an empty expected value are
+// not written: either would silently change what is judged, so the
+// monitor is kept paused and the report says what is missing.
+// assertNE allows the "!=" form as a ne assertion (HTTP only).
+func (b *kumaSpec) jsonCheck(assertNE bool) {
+	m := b.m
+	if !validJSONPath(m.JSONPath) {
+		b.degraded("Its JSON path \u201c"+truncate(m.JSONPath, 80)+"\u201d cannot be checked here: only .name, [index] and [\"key\"] steps are read, so the value at that path is not checked.", "Set json-path= to a path of that form, with json-expect= for the value.")
+		return
+	}
+	if assertNE && m.JSONOp == "!=" {
+		if m.ExpectedValue == "" {
+			b.degraded("It forbids an empty value at its JSON path in Uptime Kuma; that is not checked here.", "Set an assertion on it for the value that must not be there.")
+			return
+		}
+		b.add("assert.1", "json "+m.JSONPath+" ne "+m.ExpectedValue)
+		return
+	}
+	b.add("json-path", m.JSONPath)
+	b.jsonCompare()
+}
+
 func (b *kumaSpec) jsonCompare() {
 	m := b.m
 	switch op := m.JSONOp; op {
 	case "", "==":
+		if m.ExpectedValue == "" {
+			// json-expect= with nothing after it cannot be written;
+			// dropping it would silently weaken the check to "the
+			// path exists".
+			b.degraded("The value expected at its JSON path is empty in Uptime Kuma; only that the path exists is checked here.", "Set json-expect= on it to the value that must be there.")
+			return
+		}
 		b.add("json-expect", m.ExpectedValue)
 		return
 	case ">", ">=", "<", "<=":
@@ -1744,50 +1775,6 @@ func optMap(opts []config.Opt) map[string]string {
 		m[o.Key] = o.Value
 	}
 	return m
-}
-
-// checkKey identifies what a monitor checks, to find ones that exist.
-func checkKey(typ, target string, opts map[string]string) string {
-	typ = strings.ToUpper(typ)
-	switch typ {
-	case "HTTP":
-		key := "HTTP|" + strings.TrimRight(strings.ToLower(target), "/") + "|" + opts["keyword"] + "|" + opts["json-path"] + "|" + opts["method"]
-		// A page asked for one text, one that must not have another and one
-		// that matches a pattern are three checks.
-		for _, k := range []string{"absent", "keyword-regex", "assert.1", "assert.2", "assert.3", "assert.4", "assert.5", "assert.6"} {
-			if opts[k] != "" {
-				key += "|" + k + "=" + opts[k]
-			}
-		}
-		return key
-	case "DNS":
-		return "DNS|" + strings.ToLower(target) + "|" + strings.ToLower(opts["query"]) + "|" + strings.ToUpper(opts["qtype"])
-	case "EXEC":
-		return "EXEC|" + target + "|" + opts["address"]
-	}
-	// One device or server is asked for many things: what is asked is part
-	// of what tells two checks apart.
-	tls := opts["tls"] == "yes"
-	key := typ + "|" + strings.ToLower(withoutDefaultPort(typ, target, tls))
-	for _, k := range map[string][]string{"SNMP": {"oid", "port", "sensor", "value"}, "KAFKA": {"topic", "field", "roundtrip"}, "AMQP": {"vhost", "queue", "roundtrip"}, "MQTT": {"topic", "keyword", "json-path", "roundtrip"},
-		"MONGODB": {"database", "collection", "filter", "field", "command", "json-path"}, "MSSQL": {"database", "query"}, "WEBSOCKET": {"path"}, "GRPC": {"service"}}[typ] {
-		if opts[k] != "" {
-			key += "|" + k + "=" + opts[k]
-		}
-	}
-	return key
-}
-
-var udpPorts = map[string]string{"NTP": "123", "SNMP": "161", "SYSLOG": "514", "SIP": "5060", "RADIUS": "1812", "STEAM": "27015"}
-
-// withoutDefaultPort writes a target the short way, so that "db" and
-// "db:1433" are the same server.
-func withoutDefaultPort(typ, target string, tls bool) string {
-	host, port, err := net.SplitHostPort(target)
-	if err != nil || port == "" || (port != config.DefaultPort(typ, tls) && port != udpPorts[typ]) {
-		return target
-	}
-	return host
 }
 
 // existingChecks maps the checks of a configuration to monitor names.

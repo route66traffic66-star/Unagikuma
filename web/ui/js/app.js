@@ -602,6 +602,12 @@ function Root() {
       setSt({ phase: 'in', user: s.user });
     } catch (e) {
       stopLive();
+      // No session (it expired, or none was ever made): the account's
+      // style, theme and previews leave with it, as on signing out.
+      if (e.code === 'https_required' || e.status === 426 || e.code === 'setup_required' || e.status === 401) {
+        setCSRF('');
+        signedOut();
+      }
       if (e.code === 'https_required' || e.status === 426) {
         // Plain HTTP against a console that requires HTTPS: the sign-in
         // form with its HTTPS banner, not an error page with a retry
@@ -617,7 +623,15 @@ function Root() {
     }
   };
   useEffect(() => {
-    onUnauthorized(() => { stopLive(); setSt((prev) => ({ phase: 'login', httpsAvailable: prev.httpsAvailable })); });
+    // The session expired under the open console: sign out of the
+    // page as well, so the account's look does not stay on the
+    // sign-in page or in the caches a reload would wear.
+    onUnauthorized(() => {
+      stopLive();
+      setCSRF('');
+      signedOut();
+      setSt((prev) => ({ phase: 'login', httpsAvailable: prev.httpsAvailable }));
+    });
     check();
     // Registering (or removing the licence) changes what may be kept: the
     // colour themes, the registered styles, the brand and the edition.
@@ -633,6 +647,7 @@ function Root() {
   const signedIn = async (r) => {
     setCSRF(r.csrf);
     try { setMe(await get('/session')); } catch { setMe(null); }
+    await loadBrand();
     await loadMyStyle();
     startLive();
     setSt({ phase: 'in', user: r.user });

@@ -9,6 +9,8 @@ old-web1 IN TCP 10.0.1.11:22
 ; Every imported monitor starts paused (disabled=yes): resume it to start checking.
 ; ====================================================================
 
+$DEFAULT
+
 ; --- Time periods (from Nagios timeperiods)
 nights    IN PERIOD "mon-fri 00:00-08:00; mon-fri 18:00-24:00; sat-sun 00:00-24:00"
 workhours IN PERIOD "mon-fri 09:00-17:00"

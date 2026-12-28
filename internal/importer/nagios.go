@@ -1232,6 +1232,17 @@ func pick(f map[string]string, keys ...string) string {
 	return ""
 }
 
+// pickPresent is pick that also says whether the option was given at
+// all: an option given empty is not the same as one left out.
+func pickPresent(f map[string]string, keys ...string) (string, bool) {
+	for _, k := range keys {
+		if v, ok := f[k]; ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
 var plainPorts = map[string]string{"check_ssh": "22", "check_smtp": "25", "check_ftp": "21", "check_imap": "143", "check_pop": "110",
 	"check_simap": "993", "check_spop": "995", "check_ssmtp": "465", "check_ldap": "389", "check_ldaps": "636", "check_jabber": "5222",
 	"check_nntp": "119", "check_clamd": "3310", "check_telnet": "23"}
@@ -1293,7 +1304,9 @@ func newNagiosCheck(n *nagios, line string, host, svc map[string]string, it *Ite
 	for _, w := range raw[1:] {
 		if strings.HasPrefix(w, "-") && strings.ContainsAny(w, " \t") {
 			c.args = append(c.args, shellWords(w)...)
-		} else if w != "" {
+		} else {
+			// An empty word is kept: -s "" is an option given an
+			// empty value, not an option left out.
 			c.args = append(c.args, w)
 		}
 	}
@@ -1427,9 +1440,17 @@ func (c *nagiosCheck) http() (string, string, string, bool) {
 		hostHeader, vhost = vhost, ip
 	}
 	c.add("host", hostHeader)
-	c.add("keyword", pick(f, "s", "string"))
+	if v, ok := pickPresent(f, "s", "string"); ok && v == "" {
+		// -s "" looks for nothing: dropping it silently would pass
+		// every page the plugin was meant to judge.
+		c.it.attention("The text it looks for (-s) is empty in Nagios, so no text is looked for in the reply.", "Set keyword= on it to the text that matters.")
+	} else {
+		c.add("keyword", v)
+	}
 	inverted := c.unwantedPattern()
-	if r := pick(f, "r", "regex", "ereg"); r != "" && !inverted {
+	if r, ok := pickPresent(f, "r", "regex", "ereg"); ok && r == "" && !inverted {
+		c.it.attention("The pattern it looks for (-r) is empty in Nagios, so no pattern is looked for in the reply.", "Set keyword-regex= on it to the pattern that matters.")
+	} else if r != "" && !inverted {
 		c.add("keyword-regex", r)
 	}
 	if e := pick(f, "e", "expect"); e != "" {
@@ -1475,6 +1496,12 @@ func (c *nagiosCheck) unwantedPattern() bool {
 	}
 	pattern, anyCase := pick(c.f, "r", "regex", "ereg"), pick(c.f, "R", "eregi")
 	if pattern == "" && anyCase == "" {
+		if _, ok := pickPresent(c.f, "r", "regex", "ereg", "R", "eregi"); ok {
+			// An empty pattern matches every page, so inverted it
+			// fails every page; dropping it would pass them all.
+			c.it.attention("The pattern it must not find (--invert-regex) is empty in Nagios, so nothing is forbidden in the reply.", "Write the texts that must not be there as absent= on the record.")
+			return true
+		}
 		return false // the plugin inverts a pattern only, not the text of -s
 	}
 	texts := plainChoices(pattern)

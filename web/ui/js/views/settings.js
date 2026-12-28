@@ -879,8 +879,11 @@ export function Settings({ tab, user, advanced, phone }) {
   // password form, which now opens from their name in the sidebar.
   if (me.role !== 'admin' || tab === 'account') return html`<div class="page"><${Account} user=${user} /></div>`;
   const base = advanced ? '#/advanced/' : '#/settings/';
-  // A phone shows the general settings only.
-  const tabs = phone ? ['general'] : advanced ? ADVANCED_TABS.filter(k => k !== 'audit' || me.registered) : [...TABS, 'ssl'];
+  // A phone's menu leads to the general settings only, but an address
+  // that names a tab opens it there too: the registration link in a
+  // banner or on the branding page must not land on the general tab.
+  const wanted = advanced ? ADVANCED_TABS.filter(k => k !== 'audit' || me.registered) : [...TABS, 'ssl'];
+  const tabs = phone ? [wanted.includes(tab) ? tab : 'general'] : wanted;
   if (!tabs.includes(tab)) tab = tabs[0];
   let body;
   switch (tab) {

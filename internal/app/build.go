@@ -202,8 +202,13 @@ func checkOptions(o Options) config.Options {
 // Monitors whose secrets cannot be resolved still run: the probe abstains
 // with secret_unavailable so the operator sees why.
 func (a *App) engineConfig(cfg *config.Config) engine.Config {
+	// The database epoch is the installation's stable identity: it
+	// survives restarts and renames of the instance, and a restored
+	// copy gets a new one, so its digests cannot close the original's
+	// incidents at a receiver the two share.
+	epoch, _ := a.store.DBEpoch()
 	ec := engine.Config{
-		Serial: cfg.Serial, Instance: a.instance(), Lang: a.messageLang(), BaseURL: a.baseURL(),
+		Serial: cfg.Serial, Instance: a.instance(), InstallID: epoch, Lang: a.messageLang(), BaseURL: a.baseURL(),
 		Location: a.opts.Location, Tunables: cfg.Tunables, LocalDetect: true,
 		Policies: map[string]engine.PolicySpec{}, Channels: map[string]engine.ChannelSpec{},
 	}
@@ -218,7 +223,7 @@ func (a *App) engineConfig(cfg *config.Config) engine.Config {
 	}
 	for _, m := range cfg.Monitors {
 		sites := participants(m.Nodes, cfg.MName, selfProbes, probers)
-		ms := monitorSpec(m, cfg, resolve, len(ec.Nodes) > 0, sites)
+		ms := monitorSpec(m, cfg, resolve, len(ec.Nodes) > 0, sites, a.GatewayRank(m.Name) >= 0)
 		if m.Type == "PUSH" {
 			sites = append([]string(nil), m.Nodes...)
 		}
@@ -241,8 +246,11 @@ func (a *App) engineConfig(cfg *config.Config) engine.Config {
 }
 
 // monitorSpec translates one monitor. clustered says the file names remote
-// nodes; sites are the nodes that take part in judging it.
-func monitorSpec(m *config.Monitor, cfg *config.Config, resolve func(string) (string, error), clustered bool, sites []string) engine.MonitorSpec {
+// nodes; sites are the nodes that take part in judging it. seededGateway
+// says the installation's own gateway seeding claimed this record: a
+// user's own ping that merely carries a gateway monitor's name is judged
+// by its replies alone, with no gateway forgiveness.
+func monitorSpec(m *config.Monitor, cfg *config.Config, resolve func(string) (string, error), clustered bool, sites []string, seededGateway bool) engine.MonitorSpec {
 	spec, err := ProbeSpec(m, resolve)
 	if spec.Opts == nil {
 		spec.Opts = map[string]string{}
@@ -266,7 +274,7 @@ func monitorSpec(m *config.Monitor, cfg *config.Config, resolve func(string) (st
 		Interval: m.Interval, Retry: m.Retry, Attempts: m.Attempts, RecoverAttempts: m.RecoverAttempts,
 		SlowAfter: m.Degraded, Paused: m.Disabled, DefHash: m.DefHash, Parents: m.Parents,
 		Host: m.HostKey(), Address: m.Host(), Device: m.Device, Area: m.Area, Ping: m.Type == "PING",
-		Gateway: m.Type == "PING" && engine.SystemMonitors[m.Name],
+		Gateway: m.Type == "PING" && seededGateway,
 		Handler: m.Opts["handler"],
 	}
 	if clustered && m.Type != "PUSH" && m.Type != "COMPOSITE" {

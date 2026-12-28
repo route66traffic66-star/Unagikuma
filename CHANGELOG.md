@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.10.6 — 2026-12-28
+
+**Fixed**
+- A full audit of the recent releases: strengthened validation of untrusted import and backup input, and imports now carry values faithfully — re-importing updates changed checks instead of skipping them, and earlier inverted imports can be corrected.
+- Notification summaries: a recovery summary now resolves the same incident the failure summary opened, stays low priority, and keeps its escalation chain; drills are no longer folded into summaries.
+- Cluster EXEC checks: enabling, bulk resume and editing behave the same on master and members, including offline nodes and shared disabled state; gateway monitor pause no longer breaks bulk operations.
+- Console: the phone registration page is reachable, removed styles are refused, a locked theme survives unrelated changes, and branding updates apply atomically. The API description matches the server again.
+- Backup restore uses less memory under load.
+
 ## v3.10.5 — 2026-12-28
 
 **Fixed**

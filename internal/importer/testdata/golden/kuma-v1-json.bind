@@ -7,6 +7,8 @@
 ; Every imported monitor starts paused (disabled=yes): resume it to start checking.
 ; ====================================================================
 
+$DEFAULT
+
 ; --- Notification channels (from Uptime Kuma notifications)
 dingtalk-bot        IN CHANNEL dingtalk url=${secret:kuma_dingtalk_bot_url} secret=${secret:kuma_dingtalk_bot_secret}
 discord-alerts      IN CHANNEL discord url=${secret:kuma_discord_alerts_url}

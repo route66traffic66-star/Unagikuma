@@ -215,15 +215,25 @@ func TestDeletedStyleFallsBack(t *testing.T) {
 	if c, _ := e.raw("GET", "/styles/sakura/style.css", nil, ""); c != 404 {
 		t.Fatalf("deleted sheet: %d", c)
 	}
-	// An account's stored choice is kept verbatim, but the brand list
-	// it is applied against has no such style, so the console falls
+	// Writing a deleted style for an account is refused, and a stored
+	// choice of one is pruned from the answer, so the console falls
 	// back to classic (styles.js currentStyle).
-	if c := e.do("PUT", "/api/v1/preferences", map[string]string{"style": "sakura"}, nil); c != 200 {
-		t.Fatalf("account choice stored: %d", c)
+	if c := e.do("PUT", "/api/v1/preferences", map[string]string{"style": "sakura"}, nil); c != 400 {
+		t.Fatalf("deleted style for an account: %d", c)
 	}
-	var prefs struct{ Style string }
-	if c := e.do("GET", "/api/v1/preferences", nil, &prefs); c != 200 || prefs.Style != "sakura" {
-		t.Fatalf("account choice read back: %d %+v", c, prefs)
+	uid, err := e.app.Store().UserID("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Store().SetPrefs(uid, `{"style":"sakura","lang":"ja"}`); err != nil {
+		t.Fatal(err)
+	}
+	var prefs map[string]any
+	if c := e.do("GET", "/api/v1/preferences", nil, &prefs); c != 200 || prefs["lang"] != "ja" {
+		t.Fatalf("account choice read back: %d %v", c, prefs)
+	}
+	if _, ok := prefs["style"]; ok {
+		t.Fatalf("deleted style still in the answer: %v", prefs)
 	}
 }
 
@@ -437,5 +447,45 @@ func TestInstallationTheme(t *testing.T) {
 	_ = e.do("GET", "/api/v1/preferences", nil, &prefs)
 	if pub["theme"] != "ocean.dark" || prefs["skin"] != "sandstone" || pub["themes_allowed"] != true {
 		t.Fatalf("themes after registering again: %v %v", pub["theme"], prefs["skin"])
+	}
+}
+
+// A branding write that carries several values checks them all before
+// it writes any: a refused name or theme leaves the style and the
+// theme as they were.
+func TestBrandingPutChecksAllBeforeWriting(t *testing.T) {
+	e := newEnv(t, testBind, brandUI)
+	e.setup()
+	kept := func() (string, string, string) {
+		var b struct{ Name, Style, Theme string }
+		if c := e.do("GET", "/api/v1/branding", nil, &b); c != 200 {
+			t.Fatalf("branding: %d", c)
+		}
+		return b.Name, b.Style, b.Theme
+	}
+	if c := e.do("PUT", "/api/v1/branding", map[string]string{"style": "harbour", "theme": "country", "name": "Harbour Ops"}, nil); c != 402 {
+		t.Fatalf("locked name with a free style and theme: %d", c)
+	}
+	if n, st, th := kept(); n != "" || st != "classic" || th != "" {
+		t.Fatalf("a refused write kept something: %q %q %q", n, st, th)
+	}
+	if c := e.do("PUT", "/api/v1/branding", map[string]string{"style": "harbour", "theme": "forest"}, nil); c != 400 {
+		t.Fatalf("removed theme with a free style: %d", c)
+	}
+	if _, st, _ := kept(); st != "classic" {
+		t.Fatalf("a refused write kept the style: %q", st)
+	}
+	e.register()
+	if c := e.do("PUT", "/api/v1/branding", map[string]string{"style": "harbour", "theme": "ocean", "name": "<b>x</b>"}, nil); c != 400 {
+		t.Fatalf("markup name with a style and theme: %d", c)
+	}
+	if n, st, th := kept(); n != "" || st != "classic" || th != "" {
+		t.Fatalf("a refused write kept something registered: %q %q %q", n, st, th)
+	}
+	if c := e.do("PUT", "/api/v1/branding", map[string]string{"style": "harbour", "theme": "ocean", "name": "Harbour Ops"}, nil); c != 200 {
+		t.Fatalf("all three together: %d", c)
+	}
+	if n, st, th := kept(); n != "Harbour Ops" || st != "harbour" || th != "ocean" {
+		t.Fatalf("kept: %q %q %q", n, st, th)
 	}
 }

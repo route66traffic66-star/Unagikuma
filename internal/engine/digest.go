@@ -66,22 +66,112 @@ func standing(q []*Intent) (failing map[string]bool, down, back int) {
 
 // classify splits the notices of a digest into service problems and the
 // one network cause it can name with certainty: names failing to resolve
-// together (notify.group-min or more). Targets that do not answer are not
-// grouped by address: an address block says nothing certain about a
-// switch or a link.
+// together (notify.group-min or more distinct monitors). Targets that do
+// not answer are not grouped by address: an address block says nothing
+// certain about a switch or a link.
+//
+// Recoveries classify by the failure they end, so the summary that says
+// the names resolve again goes to the network chain that heard they did
+// not, and closes the incident that summary opened there.
 func (e *Engine) classify(q []*Intent) (service, dns []*Intent) {
+	names := map[string]bool{}
 	for _, in := range q {
-		rt := e.states[in.Message.Monitor]
-		if rt != nil && NoticeKind(in.Kind) != NoticeRecovery && rt.LastReason == probe.ReasonDNSResolve {
+		if mons, ok := e.dnsMonitors(in); ok {
 			dns = append(dns, in)
+			for _, m := range mons {
+				names[m] = true
+			}
 		} else {
 			service = append(service, in)
 		}
 	}
-	if len(dns) < max(2, e.cfg.Tunables.Int("notify.group-min")) {
+	if len(names) < max(2, e.cfg.Tunables.Int("notify.group-min")) {
 		return q, nil
 	}
 	return service, dns
+}
+
+// dnsMonitors names the monitors a notice speaks for when every one of
+// them failed to resolve its name: the failure notices, and the
+// recoveries that end such failures. A notice about a mix stays with
+// the services; it cannot be split.
+func (e *Engine) dnsMonitors(in *Intent) ([]string, bool) {
+	reason := map[string]string{}
+	add := func(monitor, why string) {
+		if monitor == "" {
+			return
+		}
+		if _, seen := reason[monitor]; !seen || why != "" {
+			reason[monitor] = why
+		}
+	}
+	for _, id := range in.about() {
+		if inc := e.incidents[id]; inc != nil {
+			add(inc.Monitor, inc.Reason)
+		}
+	}
+	if g := in.Message.Group; g != nil {
+		for _, h := range g.Hosts {
+			for _, it := range h.Down {
+				add(it.Monitor, it.Reason)
+			}
+			for _, it := range h.Back {
+				// A group recovery clears the reason of the services
+				// that are back; their incidents still carry it.
+				add(it.Monitor, it.Reason)
+				if reason[it.Monitor] == "" {
+					if inc := e.incidentOf(it.Monitor); inc != nil {
+						reason[it.Monitor] = inc.Reason
+					}
+				}
+			}
+		}
+	} else if len(reason) == 0 {
+		why := in.Message.Reason
+		if why == "" {
+			if rt := e.states[in.Message.Monitor]; rt != nil {
+				why = rt.LastReason
+			}
+		}
+		add(in.Message.Monitor, why)
+	}
+	if len(reason) == 0 {
+		return nil, false
+	}
+	mons := make([]string, 0, len(reason))
+	for m, why := range reason {
+		if why != probe.ReasonDNSResolve {
+			return nil, false
+		}
+		mons = append(mons, m)
+	}
+	return mons, true
+}
+
+// incidentOf is a monitor's current incident, open or just resolved:
+// the indexes keep pointing at it until the next failure replaces it.
+func (e *Engine) incidentOf(monitor string) *Incident {
+	if inc := e.byMonitor[monitor]; inc != nil {
+		return inc
+	}
+	if inc := e.lowByMon[monitor]; inc != nil {
+		return inc
+	}
+	return e.regional[monitor]
+}
+
+// allLow reports whether every notice of q is a low-priority one: a
+// summary of minor problems must not borrow the urgency of a failure.
+func allLow(q []*Intent) bool {
+	if len(q) == 0 {
+		return false
+	}
+	for _, in := range q {
+		if in.Message.Priority != "low" {
+			return false
+		}
+	}
+	return true
 }
 
 // summary is what a digest says of the services in q. The title counts
@@ -101,24 +191,33 @@ func (e *Engine) summary(q []*Intent) (title, status string, lines []string) {
 	}
 	lines = append(lines, over...)
 	switch {
+	case back > 0 && down == 0:
+		title, status = e.text("digest_back_title", back), StatusOK
+	case allLow(q) && back > 0:
+		title = e.text("digest_low_mixed_title", down, back)
+	case allLow(q):
+		title = e.text("digest_low_title", max(down, len(lines)))
 	case down > 0 && back > 0:
 		title = e.text("digest_mixed_title", down, back)
-	case back > 0:
-		title, status = e.text("digest_back_title", back), StatusOK
 	default:
 		title = e.text("digest_service_title", max(down, len(lines)))
 	}
 	return title, status, lines
 }
 
-// dnsSummary describes names that fail to resolve together.
-func (e *Engine) dnsSummary(q []*Intent) (title, body string) {
-	_, n, _ := standing(q)
+// dnsSummary describes names that fail to resolve together, or that
+// resolve again: the latter is a recovery, said as one, so it closes
+// the incident the failure summary opened instead of opening another.
+func (e *Engine) dnsSummary(q []*Intent) (title, status, body string) {
+	_, down, back := standing(q)
 	lines := make([]string, len(q))
 	for i, in := range q {
 		lines[i] = digestLine(in)
 	}
-	return e.text("digest_network_title", n), e.text("digest_dns", n) + "\n" + strings.Join(lines, "\n")
+	if down == 0 && back > 0 {
+		return e.text("digest_back_title", back), StatusOK, strings.Join(lines, "\n")
+	}
+	return e.text("digest_network_title", down), "", e.text("digest_dns", down) + "\n" + strings.Join(lines, "\n")
 }
 
 // failuresIn lists the incidents whose failure the notices tell.

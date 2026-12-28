@@ -19,7 +19,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/argon2"
@@ -401,7 +403,16 @@ const (
 	prefixLen = 4
 )
 
+// deriveMu serializes 64 MiB argon2id derivations so concurrent standby syncs
+// or encrypted backups do not multiply peak memory on small hosts.
+var deriveMu sync.Mutex
+
 func deriveKey(pass string, salt []byte) []byte {
+	deriveMu.Lock()
+	defer func() {
+		deriveMu.Unlock()
+		debug.FreeOSMemory()
+	}()
 	return argon2.IDKey([]byte(pass), salt, 3, 64*1024, 4, 32)
 }
 

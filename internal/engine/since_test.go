@@ -97,3 +97,61 @@ func TestSlownessBeganWithTheFirstSlowCheck(t *testing.T) {
 		t.Fatalf("slow since %v: %+v", began, inc)
 	}
 }
+
+// A soft failure before a long pause is not the start of the problem
+// after the resume: nobody was watching in between.
+func TestAProblemAfterAResumeBeganAfterTheResume(t *testing.T) {
+	m := svcOn("web", "10.0.0.6:80")
+	m.Attempts = 3
+	e, now := byHand(t, []MonitorSpec{m}, newMemSink())
+	fail := func() {
+		e.onResult(roundResult{name: "web", defHash: "d", start: *now, end: *now, due: *now,
+			res: probe.Result{Vote: probe.VoteFail, Reason: probe.ReasonConnRefused, Evidence: &probe.Evidence{}}})
+		*now = now.Add(20 * time.Second)
+	}
+	fail()
+	cfg := e.cfg
+	mp := m
+	mp.Paused = true
+	cfg.Monitors = []MonitorSpec{mp}
+	e.Apply(cfg)
+	*now = now.Add(30 * 24 * time.Hour)
+	cfg.Monitors = []MonitorSpec{m}
+	e.Apply(cfg)
+	resumed := *now
+	fail()
+	fail()
+	if inc := e.byMonitor["web"]; inc == nil || !inc.State.Since().Equal(resumed) {
+		t.Fatalf("since %v, want the first failure after the resume %v: %+v", inc.State.Since(), resumed, inc)
+	}
+}
+
+// The same across a redefinition: the old definition's slow check does
+// not date the new definition's problem.
+func TestSlownessAfterARedefinitionBeganAfterIt(t *testing.T) {
+	m := svcOn("web", "10.0.0.6:80")
+	m.Attempts, m.SlowAfter, m.DefHash = 3, time.Second, "d1"
+	e, now := byHand(t, []MonitorSpec{m}, newMemSink())
+	pol := e.cfg.Policies["default"]
+	pol.Notify.NotifyDegraded, pol.Notify.DegradedMax = true, 1
+	e.cfg.Policies["default"] = pol
+	round := func(hash string) {
+		e.onResult(roundResult{name: "web", defHash: hash, start: *now, end: *now, due: *now,
+			res: probe.Result{Vote: probe.VoteOK, Reason: probe.ReasonOK, Latency: 2 * time.Second, Evidence: &probe.Evidence{}}})
+		*now = now.Add(20 * time.Second)
+	}
+	round("d1")
+	m2 := m
+	m2.DefHash = "d2"
+	cfg := e.cfg
+	cfg.Monitors = []MonitorSpec{m2}
+	*now = now.Add(24 * time.Hour)
+	e.Apply(cfg)
+	redefined := *now
+	round("d2")
+	round("d2")
+	round("d2")
+	if inc := e.lowByMon["web"]; inc == nil || !inc.State.Since().Equal(redefined) {
+		t.Fatalf("since %v, want the first slow check of the new definition %v: %+v", inc.State.Since(), redefined, inc)
+	}
+}

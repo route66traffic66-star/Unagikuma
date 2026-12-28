@@ -164,13 +164,20 @@ type Config struct {
 	SiteTitles       map[string]string // node name -> display title, for alert site lines
 	Serial           uint32
 	Instance         string
-	Lang             string // message language: zh | en
-	BaseURL          string // for links in messages ("" = none)
-	Location         *time.Location
-	Monitors         []MonitorSpec
-	Policies         map[string]PolicySpec
-	Channels         map[string]ChannelSpec
-	Tunables         tunables.Set
+	// InstallID is this installation's stable identity (the database
+	// epoch), unlike Instance, which is a display name the operator can
+	// rename. It seeds the standing incident id of a policy's digests,
+	// so a recovery summary still names the incident its failure
+	// summary opened after a rename or a restart. "" when unknown:
+	// digest ids are then derived from the policy alone.
+	InstallID string
+	Lang      string // message language: zh | en
+	BaseURL   string // for links in messages ("" = none)
+	Location  *time.Location
+	Monitors  []MonitorSpec
+	Policies  map[string]PolicySpec
+	Channels  map[string]ChannelSpec
+	Tunables  tunables.Set
 	// LocalDetect enables local network anomaly detection on this node.
 	LocalDetect bool
 	// Anchors are explicit lan/wan anchors of this node.
@@ -253,9 +260,9 @@ type Engine struct {
 	// rate-limiting service asked for.
 	chanWindow map[string]*ratelimit.Window
 	chanHold   map[string]time.Time
-	sentAt     map[string][]time.Time  // per channel: sends in the backstop window
-	unsent     []unsentNote            // system notices that could not be sent (told after a local outage)
-	folded     map[string]*backstopBuf // per policy: alerts the backstop held back
+	sentAt     map[string][]time.Time     // per channel: sends in the backstop window
+	unsent     []unsentNote               // system notices that could not be sent (told after a local outage)
+	folded     map[foldedKey]*backstopBuf // per audience: alerts the backstop held back
 
 	// inFlight counts running checks; only the loop goroutine starts one
 	// (and adds), so a check starts only while inFlight is below
@@ -410,7 +417,7 @@ func New(d Deps) *Engine {
 		chanWindow: map[string]*ratelimit.Window{},
 		chanHold:   map[string]time.Time{},
 		sentAt:     map[string][]time.Time{},
-		folded:     map[string]*backstopBuf{},
+		folded:     map[foldedKey]*backstopBuf{},
 		hosts:      newHostIndex(),
 		told:       map[string]*toldGroup{},
 		lastFresh:  map[groupFor]time.Time{},

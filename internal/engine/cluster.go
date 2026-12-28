@@ -328,16 +328,24 @@ func (e *Engine) checkNodes(now time.Time) {
 			continue
 		}
 		key := nodeOfflineKey(n.Name)
+		// The notice says since when this site has been unable to reach
+		// the node (its last contact), not just that it is unreachable.
+		detail := e.lostPeer(n.Name) + "\n" + e.text("node_offline_detail", nr.offlineSince)
 		if inc := e.system[key]; inc != nil && inc.State.Open() {
+			// The explanation follows what the other sites say now: a
+			// node another site reaches again is running, and only this
+			// site's path to it is broken, whatever was true when the
+			// incident opened. Same incident: nothing is notified again.
+			if inc.Detail != detail {
+				inc.Detail = detail
+				e.saveIncident(inc)
+			}
 			continue
 		}
 		pol := n.Policy
 		if pol == "" {
 			pol = "system"
 		}
-		// The notice says since when this site has been unable to reach
-		// the node (its last contact), not just that it is unreachable.
-		detail := e.lostPeer(n.Name) + "\n" + e.text("node_offline_detail", nr.offlineSince)
 		e.openSystemAs(key, pol, e.text("peer_unreachable_title", e.nodeLabel(n.Name)), detail, now)
 	}
 }

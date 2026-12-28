@@ -243,9 +243,13 @@ func (r *Result) Render(endArea string) string {
 	var b strings.Builder
 	rule := "; " + strings.Repeat("=", 68)
 	b.WriteString(rule + "\n")
-	b.WriteString("; Imported from " + r.Source)
+	// The source and the file name come from the imported data (a Kuma
+	// backup's version string, an uploaded file's name): they are
+	// written into a comment, so a line break in either must not be
+	// able to end the comment and inject records of its own.
+	b.WriteString("; Imported from " + headerText(r.Source))
 	if r.File != "" {
-		b.WriteString(" (" + r.File + ")")
+		b.WriteString(" (" + headerText(r.File) + ")")
 	}
 	b.WriteString(" on " + r.When.Format("2006-01-02 15:04") + "\n")
 	var sb strings.Builder
@@ -256,6 +260,15 @@ func (r *Result) Render(endArea string) string {
 		b.WriteString("; Every imported monitor starts paused (disabled=yes): resume it to start checking.\n")
 	}
 	b.WriteString(rule + "\n")
+	// The block must not inherit the destination file's $DEFAULT: its
+	// policy, tags or group would silently become the imported
+	// records'. A bare $DEFAULT resets the defaults for what follows.
+	for _, s := range r.sections {
+		if len(s.recs) > 0 {
+			b.WriteString("\n$DEFAULT\n")
+			break
+		}
+	}
 	area := endArea
 	for _, s := range r.sections {
 		if len(s.recs) == 0 {
@@ -270,12 +283,21 @@ func (r *Result) Render(endArea string) string {
 			}
 			b.WriteString("$SCOPE " + spec + "\n\n")
 		}
-		b.WriteString("; --- " + s.title + "\n")
+		b.WriteString("; --- " + headerText(s.title) + "\n")
 		for _, rec := range s.recs {
 			b.WriteString(rec.Render() + "\n")
 		}
 	}
 	return string(config.Format([]byte(b.String())))
+}
+
+// headerText puts text from the imported data on one comment line:
+// control characters (line breaks above all) become spaces, so the
+// text cannot end the comment it is written into.
+func headerText(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return r < ' ' || r == 0x7f || r == '\u2028' || r == '\u2029'
+	}), " ")
 }
 
 func plural(n int, one, many string) string {

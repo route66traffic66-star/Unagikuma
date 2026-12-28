@@ -40,8 +40,8 @@ type adapterMonitor struct {
 	typ string
 	// HTTP extras (Gatus conditions): a text the body must have, one it
 	// must not have, JSON path check, assertions, certificate days.
-	keyword, absent, jsonPath, jsonExpect, jsonExpectNum, certDays string
-	asserts                                                        []string
+	keyword, absent, keywordRegex, jsonPath, jsonExpect, jsonExpectNum, certDays string
+	asserts                                                                      []string
 	// DNS extras: the name to look up, its type, and (in expect) the
 	// answer that must come back.
 	query, qtype string
@@ -104,25 +104,6 @@ func adapterResult(source string, monitors []adapterMonitor, existing *config.Co
 			it.Type = m.sourceType
 		}
 		keys := m.check()
-		name := ""
-		if !m.blocked() {
-			// Only a monitor that will be emitted needs a name; naming
-			// a blocked one would pile a spurious collision reason on
-			// top of the reasons that already keep it out.
-			name = newNamer(nil).take(m.name, "endpoint")
-			if used[name] || existing != nil && (existing.HasName(name) || existing.MName == name) {
-				// Imported before: the same check under the same name is
-				// already here, so a second run leaves it as it is.
-				if em := existingMonitor(existing, name); em != nil && !used[name] && em.Type == recType && em.Target == m.target {
-					used[name] = true
-					it.Name, it.Target, it.Status, it.Todo = name, m.target, StatusSkipped, ""
-					r.add(it)
-					continue
-				}
-				m.block("record name collision; rename the source monitor explicitly")
-			}
-			used[name] = true
-		}
 		if m.blocked() {
 			it.Why = joinReasons(m.whys)
 			r.add(it)
@@ -135,12 +116,87 @@ func adapterResult(source string, monitors []adapterMonitor, existing *config.Co
 				m.disabled = true
 			}
 		}
+		// Only a monitor that will be emitted needs a name; naming
+		// a blocked one would pile a spurious collision reason on
+		// top of the reasons that already keep it out.
+		base := newNamer(nil).take(m.name, "endpoint")
+		name, correctedFrom := base, ""
+		var diffKeys []string
+		oldInverted := false
+		// The record as it would be written, for telling an unchanged
+		// re-import from one whose options changed. Its secrets go to
+		// a throwaway result: a skipped monitor stores none.
+		cand := adapterRecord(source, base, m, keys, &Result{Secrets: map[string]string{}}, o)
+		switch {
+		case used[base]:
+			m.block("record name collision; rename the source monitor explicitly")
+		case existing != nil && (existing.HasName(base) || existing.MName == base):
+			em := existingMonitor(existing, base)
+			same, diff, sameTarget := false, []string(nil), false
+			if em != nil {
+				same, diff, sameTarget = adapterSameCheck(em, recType, cand)
+			}
+			switch {
+			case em != nil && same:
+				// Imported before, unchanged: a second run leaves
+				// it as it is.
+				used[base] = true
+				it.Name, it.Target, it.Status, it.Todo = base, m.target, StatusSkipped, ""
+				it.Why = "The same check is already here as " + base + "."
+				r.add(it)
+				continue
+			case em == nil || !sameTarget:
+				// The name is taken by a different check: nothing
+				// is overwritten or renamed silently.
+				m.block("record name collision; rename the source monitor explicitly")
+			default:
+				// The same check, but its options changed since it
+				// was imported (or an older import wrote them the
+				// wrong way round, as keyword=X absent=yes for a
+				// text that must not appear). Skipping it would
+				// keep the old options forever, so the corrected
+				// check is imported paused under a -2 name and the
+				// old record is left for its owner to remove.
+				alt := base + "-2"
+				oldInverted = em.Opts["absent"] == "yes" && (em.Opts["keyword"] != "" || em.Opts["keyword-regex"] != "")
+				switch {
+				case used[alt]:
+					m.block("record name collision; rename the source monitor explicitly")
+				case existing.HasName(alt) || existing.MName == alt:
+					if em2 := existingMonitor(existing, alt); em2 != nil {
+						if same2, _, _ := adapterSameCheck(em2, recType, cand); same2 {
+							used[base], used[alt] = true, true
+							it.Name, it.Target, it.Status, it.Todo = alt, m.target, StatusSkipped, ""
+							it.Why = "The same check is already here as " + alt + "."
+							r.add(it)
+							continue
+						}
+					}
+					m.block("record name collision; rename the source monitor explicitly")
+				default:
+					name, correctedFrom, diffKeys = alt, base, diff
+					m.disabled = true
+				}
+			}
+		}
+		used[base], used[name] = true, true
+		if m.blocked() {
+			it.Why = joinReasons(m.whys)
+			r.add(it)
+			continue
+		}
 		rec := adapterRecord(source, name, m, keys, r, o)
 		it.Name, it.Target, it.Status, it.Todo = name, m.target, StatusImported, ""
 		for _, n := range m.notes {
 			it.attention(n.why, n.todo)
 		}
-		if m.disabled && !m.sourceDisabled {
+		if correctedFrom != "" {
+			why := "A monitor named " + correctedFrom + " is already here, but its options differ (" + strings.Join(diffKeys, ", ") + "), so this corrected copy was imported paused as " + name + " and " + correctedFrom + " was left as it is."
+			if oldInverted {
+				why += " " + correctedFrom + " checks the opposite of what was meant: it asks for a text to be there and forbids only the word yes."
+			}
+			it.attention(why, "Compare the two, resume the one you want, and remove the other.")
+		} else if m.disabled && !m.sourceDisabled {
 			it.attention("It was imported paused: it checks less than the original did.", "Read the notes above, then resume it if this check is what you want.")
 		}
 		r.sections = append(r.sections, section{title: "Monitor", recs: []config.RecordSpec{rec}})
@@ -149,6 +205,66 @@ func adapterResult(source string, monitors []adapterMonitor, existing *config.Co
 	}
 	r.finish()
 	return r
+}
+
+// adapterSameCheck tells whether the existing monitor em is the check
+// the candidate record cand would write: same type and target, and
+// the same options. It also names the options that differ, and
+// whether type and target at least agree (a changed-options copy may
+// be imported beside it; a different check under the name may not).
+// Paused or running is the owner's switch, not the check's identity,
+// and a secret counts by its presence, as in checkKey.
+func adapterSameCheck(em *config.Monitor, recType string, cand config.RecordSpec) (same bool, diff []string, sameTarget bool) {
+	written := em.Written
+	if written == "" {
+		written = em.Type
+	}
+	candOpts, emOpts := optMap(cand.Opts), em.Opts
+	sameTarget = written == recType &&
+		canonicalTarget(recType, em.Target, emOpts) == canonicalTarget(recType, cand.Target, candOpts)
+	if !sameTarget {
+		return false, nil, false
+	}
+	candSet := map[string]string{}
+	for _, kv := range canonicalOpts(recType, candOpts) {
+		k, v, _ := strings.Cut(kv, "=")
+		candSet[k] = v
+	}
+	emSet := map[string]string{}
+	for _, kv := range canonicalOpts(recType, emOpts) {
+		k, v, _ := strings.Cut(kv, "=")
+		emSet[k] = v
+	}
+	for k, v := range candSet {
+		if emSet[k] != v {
+			diff = append(diff, k)
+		}
+	}
+	for k := range emSet {
+		if _, ok := candSet[k]; !ok {
+			diff = append(diff, k)
+		}
+	}
+	// What canonicalOpts leaves out because it is not the check
+	// itself, an adapter record nevertheless writes: its title and
+	// group, and its timing.
+	if title := emOpts["title"]; title != candOpts["title"] && !(title == "" && candOpts["title"] == em.Name) {
+		diff = append(diff, "title")
+	}
+	if em.Group != candOpts["group"] {
+		diff = append(diff, "group")
+	}
+	if d, err := time.ParseDuration(cand.Interval); err != nil || d != em.Interval {
+		diff = append(diff, "interval")
+	}
+	if d, err := time.ParseDuration(candOpts["timeout"]); err != nil || d != em.Timeout {
+		diff = append(diff, "timeout")
+	}
+	if a, err := strconv.Atoi(candOpts["attempts"]); err != nil || a != em.Attempts {
+		diff = append(diff, "attempts")
+	}
+	sort.Strings(diff)
+	return len(diff) == 0, diff, true
 }
 
 // check fills in the defaults and collects a reason for anything that
@@ -254,6 +370,7 @@ func adapterRecord(source, name string, m adapterMonitor, keys []string, r *Resu
 		add("expect", m.expect)
 		add("keyword", m.keyword)
 		add("absent", m.absent)
+		add("keyword-regex", m.keywordRegex)
 		add("json-path", m.jsonPath)
 		add("json-expect", m.jsonExpect)
 		add("json-expect-num", m.jsonExpectNum)

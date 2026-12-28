@@ -72,18 +72,35 @@ func (a *App) saveSitePauses(paused map[string]bool) error {
 
 // LocalPaused reports whether this site's overlay currently forces a pause.
 func (a *App) LocalPaused(name string) bool {
-	v, ok := a.loadSitePauses()[name]
+	v, ok := a.LocalPause(name)
 	return ok && v
+}
+
+// LocalPause is this site's overlay entry for a monitor, when it has one:
+// true forces a pause here, false forces a run here.
+func (a *App) LocalPause(name string) (paused, ok bool) {
+	paused, ok = a.loadSitePauses()[name]
+	return paused, ok
+}
+
+// pauseMonitor is the monitor a pause acts on: the shared configuration's,
+// or this site's own zone's when the shared one has no such name (the
+// seeded gateway monitors live there). A shared record shadows a
+// site-local one of the same name, as in the engine.
+func (a *App) pauseMonitor(name string) *config.Monitor {
+	if cfg := a.EffectiveConfig(); cfg != nil {
+		if m := cfg.FindMonitor(name); m != nil {
+			return m
+		}
+	}
+	return a.SiteLocalMonitor(name)
 }
 
 // EffectivelyPaused is the pause state this site applies.
 func (a *App) EffectivelyPaused(name string) bool {
-	cfg := a.EffectiveConfig()
 	disabled := false
-	if cfg != nil {
-		if m := cfg.FindMonitor(name); m != nil {
-			disabled = m.Disabled
-		}
+	if m := a.pauseMonitor(name); m != nil {
+		disabled = m.Disabled
 	}
 	if v, ok := a.loadSitePauses()[name]; ok {
 		return v
@@ -156,12 +173,11 @@ func (a *App) SetLocalPaused(names []string, paused bool, actor string) (changed
 	if len(names) > 1000 {
 		return 0, fmt.Errorf("too many monitors")
 	}
-	cfg := a.EffectiveConfig()
-	if cfg == nil {
+	if a.EffectiveConfig() == nil {
 		return 0, errors.New("no configuration")
 	}
 	for _, n := range names {
-		if cfg.FindMonitor(n) == nil {
+		if a.pauseMonitor(n) == nil {
 			return 0, engine.ErrNotFound
 		}
 	}
@@ -170,7 +186,7 @@ func (a *App) SetLocalPaused(names []string, paused bool, actor string) (changed
 	cur := a.loadSitePauses()
 	var did []string
 	for _, n := range names {
-		m := cfg.FindMonitor(n)
+		m := a.pauseMonitor(n)
 		disabled := m != nil && m.Disabled
 		if effectivelyPausedOf(cur, n, disabled) == paused {
 			continue
@@ -199,7 +215,7 @@ func (a *App) SetLocalPaused(names []string, paused bool, actor string) (changed
 	a.reapply()
 	node := a.nodeName()
 	for _, n := range did {
-		a.recordLocalPauseObservation(cfg.FindMonitor(n), node, paused)
+		a.recordLocalPauseObservation(a.pauseMonitor(n), node, paused)
 		a.emit("state", map[string]any{"name": n})
 	}
 	verb := "resume"

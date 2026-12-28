@@ -550,7 +550,11 @@ func (e *Engine) scheduleReminder(now time.Time) {
 	e.nextReminder = NextDaily(now, h, mi, e.cfg.Location)
 }
 
-// dailyReminder sends one digest of still-open incidents per day.
+// dailyReminder sends one digest of still-open incidents per day. It
+// names no standing incident: the open incidents already have their
+// own, and pinning every day's reminder to one id would let it hide
+// inside the first day's still-open ticket at an incident-class
+// channel, which is the opposite of a reminder.
 func (e *Engine) dailyReminder(now time.Time) {
 	if e.nextReminder.IsZero() || now.Before(e.nextReminder) {
 		return

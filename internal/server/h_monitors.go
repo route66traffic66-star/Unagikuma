@@ -972,6 +972,43 @@ func (s *Server) monitorCreate(w http.ResponseWriter, r *http.Request) (any, err
 	return out, nil
 }
 
+// execEditRefusal refuses an edit that would start running a script
+// check whose script some node cannot run: retargeting an enabled check
+// at a new script, converting another check into one, moving it to nodes
+// that lack the script, or dropping disabled=yes from one. Enabling is
+// judged the same way however it is asked for; an edit that changes none
+// of that (a title, say) is not refused for a script deleted since the
+// check was enabled — the scripts report already shows that.
+func (s *Server) execEditRefusal(name string, cur, next *config.Monitor, siteLocal bool) error {
+	if cur == nil || next == nil || next.Type != "EXEC" {
+		return nil
+	}
+	pluginChanged := cur.Type != "EXEC" || probeName(cur.Target, cur.Opts) != probeName(next.Target, next.Opts)
+	nodesChanged := !siteLocal && !slices.Equal(cur.Nodes, next.Nodes)
+	enabling := cur.Disabled && !next.Disabled
+	if !pluginChanged && !nodesChanged && !enabling {
+		return nil
+	}
+	overlay, hasOverlay := s.app.LocalPause(name)
+	wouldRun := !next.Disabled
+	if siteLocal {
+		// It runs here only, under this site's overlay when there is one.
+		wouldRun = (!next.Disabled && !(hasOverlay && overlay)) || (hasOverlay && !overlay && next.Name == name)
+	} else if hasOverlay && !overlay && next.Name == name {
+		wouldRun = true // forced to run here, disabled= or not
+	}
+	if !wouldRun {
+		return nil
+	}
+	problems := s.scriptProblemsFor(next, siteLocal)
+	if len(problems) == 0 {
+		return nil
+	}
+	e := Errorf(http.StatusConflict, CodeScriptsMissing, "the script of %s is missing or not executable on %d node(s), or a node is offline", next.Name, len(problems))
+	e.Extra = map[string]any{"nodes": problems, "plugin": probeName(next.Target, next.Opts)}
+	return e
+}
+
 func (s *Server) monitorUpdate(w http.ResponseWriter, r *http.Request) (any, error) {
 	name := s.monitorParam(r)
 	var req recordReq
@@ -1023,12 +1060,45 @@ func (s *Server) monitorUpdate(w http.ResponseWriter, r *http.Request) (any, err
 				return nil, err
 			}
 		}
+		if strings.EqualFold(spec.Type, "EXEC") {
+			next, err := s.app.SiteLocalAfter(&spec, del)
+			if err != nil {
+				return nil, s.monitorError(err, spec)
+			}
+			if err := s.execEditRefusal(name, s.findMonitor(name), next.FindMonitor(spec.Name), true); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.saveWithSecrets(r, req, spec, name, func(spec config.RecordSpec) error {
 			return s.app.EditSiteLocalRecord(authOf(r).user, &spec, del)
 		}); err != nil {
 			return nil, s.monitorError(err, spec)
 		}
 		return map[string]any{"name": spec.Name, "id": s.app.Store().MonitorID(spec.Name), "site_local": true}, nil
+	}
+	if strings.EqualFold(spec.Type, "EXEC") && s.app.ConfigAuthority() {
+		// Judged on the configuration as it would be saved, so a
+		// $DEFAULT's disabled= or nodes= counts as written on the record.
+		// An invalid edit is left to the save below to refuse properly.
+		cur := s.app.Config()
+		if f, diags := config.Parse("monitors.conf", []byte(cur.Text)); !config.HasErrors(diags) {
+			if spec.Name != name {
+				_ = f.RenameRecord(name, spec.Name)
+			}
+			if err := f.UpsertRecord(spec); err == nil {
+				// Who may save it is judged before the script: an
+				// operator turning a check into an EXEC one is refused
+				// for that, whatever scripts are deployed.
+				if err := s.saveAllowed(authOf(r), f.Bytes()); err != nil {
+					return nil, err
+				}
+				if next, diags := s.app.ValidateConfig(f.Bytes()); !config.HasErrors(diags) {
+					if err := s.execEditRefusal(name, s.findMonitor(name), next.FindMonitor(spec.Name), false); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 	}
 	// If-Match is checked before a credential is written: it lives outside
 	// the file, and a stale form must not replace it. Storing it changes
@@ -1188,21 +1258,30 @@ func (s *Server) monitorBulkPause(w http.ResponseWriter, r *http.Request) (any, 
 				return nil, &APIError{Status: http.StatusPreconditionFailed, Code: CodeChanged, Message: errPrecondition{cur}.Error(), Extra: map[string]any{"record_etag": cur}}
 			}
 		}
-		if s.app.EffectivelyPaused(name) == paused {
-			continue
-		}
+		already := s.app.EffectivelyPaused(name) == paused
 		if !paused && m.Type == "EXEC" {
 			if problems := s.scriptProblems(name); len(problems) > 0 {
 				if !req.Force {
-					skipped = append(skipped, name)
+					if !already {
+						skipped = append(skipped, name)
+					}
 					continue
 				}
-			} else if m.Disabled && !s.app.IsMember() {
+			} else if m.Disabled && !s.isSiteLocal(name) && s.app.ConfigAuthority() {
 				// As in monitorPause: enabling on the master once every
 				// node has the script clears shared disabled=yes so
-				// members resume too, not only this site.
+				// members resume too, not only this site. That holds
+				// even when a forced enable already runs it here: the
+				// shared flag is what is left to clear. Where the shared
+				// configuration cannot be written (a member, a superseded
+				// master) the resume is this site's alone and must not
+				// attempt the shared edit.
 				clearDisabled = append(clearDisabled, name)
+				already = false
 			}
+		}
+		if already {
+			continue
 		}
 		names = append(names, name)
 	}
@@ -1263,8 +1342,7 @@ func (s *Server) monitorPause(w http.ResponseWriter, r *http.Request) (any, erro
 		return nil, errPausedRequired
 	}
 	paused := *req.Paused
-	cfg := s.app.EffectiveConfig()
-	m := cfg.FindMonitor(name)
+	m := s.findMonitor(name) // shared, or this site's own (the gateway monitors)
 	if m == nil {
 		return nil, notFound("monitor")
 	}
@@ -1286,10 +1364,13 @@ func (s *Server) monitorPause(w http.ResponseWriter, r *http.Request) (any, erro
 	auditOf(r).target = name
 	siteLocal := true
 	changed := 0
-	if m.Type == "EXEC" && !paused && m.Disabled && !s.app.IsMember() && len(missingScripts) == 0 {
+	if m.Type == "EXEC" && !paused && m.Disabled && !s.isSiteLocal(name) && s.app.ConfigAuthority() && len(missingScripts) == 0 {
 		// New EXEC checks start with shared disabled=yes until scripts are
 		// deployed; enabling on the master once all nodes have the script
-		// clears shared disabled so members resume too.
+		// clears shared disabled so members resume too. Where the shared
+		// configuration cannot be written (a member, a superseded master)
+		// the enable is this site's alone: attempting the shared edit
+		// there only fails the whole request.
 		if _, err := s.editConfig(r, "enable "+name, s.guardSave(authOf(r), func(f *config.File) error {
 			return f.SetOpts(name, map[string]string{"disabled": ""})
 		})); err != nil {

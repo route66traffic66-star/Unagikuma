@@ -26,7 +26,11 @@ function StyleButtons({ label, hint, saved, follow, onKeep, note }) {
   const [, bump] = useState(0);
   useEffect(() => onPreviewChange(() => bump(n => n + 1)), []);
   const pv = previewStyle();
-  const shown = pv || saved;
+  // A saved style that is not there any more falls back: to following
+  // the default for an account, to the default itself for the
+  // installation, and that fallback is the button shown as picked.
+  const kept = brand.styles.some(s => s.id === saved) ? saved : (follow !== undefined ? '' : brand.style);
+  const shown = pv || kept;
   const pick = async (s) => {
     if (s.allowed) { setPreviewStyle(''); await onKeep(s.id); } else setPreviewStyle(s.id);
   };
@@ -157,8 +161,10 @@ function ThemePicker({ allowed }) {
       if (currentSkin()) await setMySkin('');
     } catch (err) { toastError(err); }
   };
-  const shown = prev || cur;
-  const mode = shown ? shown.mode : '';
+  // No theme, or one stored under a removed theme's name, wears the
+  // default palette, and its cell is the one shown as picked.
+  const shown = prev || cur || { id: BRAND_THEME, mode: '' };
+  const mode = shown.mode;
   return html`<${Field} hint=${t('ui.theme.hint')}>
     <div class="skin-grid theme-grid">
       <button type="button" class=${'skin-cell skin-none' + (shown && shown.id === BRAND_THEME ? ' on' : '')} aria-pressed=${String(!!shown && shown.id === BRAND_THEME)} onClick=${() => keep(themeWord(BRAND_THEME, mode))}>${t('ui.tun.default')}</button>

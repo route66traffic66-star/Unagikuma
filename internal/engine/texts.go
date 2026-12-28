@@ -73,6 +73,7 @@ var plainTexts = map[string]struct {
 	"digest_back_title":      {"sys.digest_back_title", []string{"n"}},
 	"digest_dns":             {"sys.digest_dns", []string{"n"}},
 	"digest_mixed_title":     {"sys.digest_mixed_title", []string{"down", "back"}},
+	"digest_low_mixed_title": {"sys.digest_low_mixed_title", []string{"down", "back"}},
 	"down_again":             {"msg.down_again", nil},
 	"backstop_title":         {"sys.backstop_title", []string{"n"}},
 	"backstop_body":          {"sys.backstop_body", []string{"n", "monitors"}},
@@ -116,7 +117,7 @@ var plainTexts = map[string]struct {
 // countedTexts take their count as the first argument.
 var countedTexts = map[string]string{
 	"recovered_after_flaps": "msg.flaps", "digest_title": "sys.digest_title", "digest_service_title": "sys.digest_service_title",
-	"digest_network_title": "sys.digest_network_title", "reminder_title": "sys.reminder_title",
+	"digest_network_title": "sys.digest_network_title", "digest_low_title": "sys.digest_low_title", "reminder_title": "sys.reminder_title",
 }
 
 var customTexts = map[string]func(c *textArgs) string{

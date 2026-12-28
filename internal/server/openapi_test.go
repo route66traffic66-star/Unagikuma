@@ -368,3 +368,73 @@ func TestOpenAPIDocumentsSSLLoginAndImportContracts(t *testing.T) {
 		}
 	}
 }
+
+// The branding and preferences schemas say what the handlers do: every
+// branding field is optional on a write, a preferences write names
+// only the keys that are kept, and the answers carry the theme fields
+// they always carry.
+func TestOpenAPIBrandingAndPreferencesSchemas(t *testing.T) {
+	spec := loadOpenAPI(t)
+	type schema struct {
+		AdditionalProperties *bool                      `json:"additionalProperties"`
+		Properties           map[string]json.RawMessage `json:"properties"`
+		Required             []string                   `json:"required"`
+	}
+	read := func(path, method string, request bool) schema {
+		t.Helper()
+		var op struct {
+			RequestBody struct {
+				Content map[string]struct {
+					Schema schema `json:"schema"`
+				} `json:"content"`
+			} `json:"requestBody"`
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema schema `json:"schema"`
+				} `json:"content"`
+			} `json:"responses"`
+		}
+		if err := json.Unmarshal(spec.Paths[path][method], &op); err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		if request {
+			return op.RequestBody.Content["application/json"].Schema
+		}
+		return op.Responses["200"].Content["application/json"].Schema
+	}
+	keys := func(s schema) []string {
+		out := []string{}
+		for k := range s.Properties {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	if s := read("/api/v1/branding", "put", true); len(s.Required) != 0 ||
+		strings.Join(keys(s), ",") != "name,style,theme" ||
+		s.AdditionalProperties == nil || *s.AdditionalProperties {
+		t.Errorf("branding write schema: %+v", s)
+	}
+	for _, m := range []string{"get", "put"} {
+		s := read("/api/v1/branding", m, false)
+		for _, k := range []string{"theme", "themes_allowed"} {
+			found := false
+			for _, r := range s.Required {
+				found = found || r == k
+			}
+			if !found {
+				t.Errorf("branding %s answer does not require %s: %v", m, k, s.Required)
+			}
+		}
+	}
+	if s := read("/api/v1/preferences", "put", true); strings.Join(keys(s), ",") != "lang,skin,style,timezone" ||
+		s.AdditionalProperties == nil || *s.AdditionalProperties {
+		t.Errorf("preferences write schema: %+v", s)
+	}
+	if s := read("/api/v1/preferences", "get", false); strings.Join(keys(s), ",") != "lang,skin,style,timezone,user" {
+		t.Errorf("preferences answer schema: %v", keys(s))
+	}
+	if s := read("/api/v1/brand", "get", false); len(s.Required) != 6 {
+		t.Errorf("public brand required: %v", s.Required)
+	}
+}

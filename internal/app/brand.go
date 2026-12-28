@@ -79,11 +79,22 @@ func (a *App) BrandName() string {
 // ErrBrand is a brand value that cannot be used.
 var ErrBrand = errors.New("brand")
 
-// SetBrandName stores the name ("" for the product's own).
-func (a *App) SetBrandName(name string) error {
+// ValidateBrandName reports whether a brand name may be kept, without
+// storing it: a write that carries several values checks them all
+// before it writes any of them.
+func ValidateBrandName(name string) error {
 	name = strings.TrimSpace(name)
 	if utf8.RuneCountInString(name) > 40 || strings.ContainsAny(name, "\r\n<>") {
 		return errors.Join(ErrBrand, errors.New("the name is one line of at most 40 characters, without < or >"))
+	}
+	return nil
+}
+
+// SetBrandName stores the name ("" for the product's own).
+func (a *App) SetBrandName(name string) error {
+	name = strings.TrimSpace(name)
+	if err := ValidateBrandName(name); err != nil {
+		return err
 	}
 	var err error
 	if name == "" {
