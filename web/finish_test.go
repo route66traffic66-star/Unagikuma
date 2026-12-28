@@ -17,7 +17,7 @@ func readUI(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
 // Getting started on the overview is a short checklist: one line per step
