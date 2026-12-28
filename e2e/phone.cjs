@@ -1,5 +1,6 @@
-// The console on a phone: the address in an alert opens its page, what
-// fails is in sight when the list opens, and the controls can be reached.
+// The console on a phone: the menu is short and every address it does not
+// have is the monitor list, what fails is in sight when the list opens, and
+// the controls can be reached.
 //
 //   go build -o bin/unagikuma ./cmd/unagikuma && node e2e/phone.cjs bin/unagikuma
 //
@@ -31,29 +32,26 @@ const WIDTH = 390, HEIGHT = 844;
     const at = () => page.evaluate(() => location.hash);
     const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-    await step('an alert about several machines opens the problems', async () => {
-      await open('#/problems');
-      await page.getByText('Broken 1', { exact: true }).first().waitFor();
-      assert.equal(await at(), '#/problems');
-      assert.ok(await sideways() <= 0, 'the page scrolls sideways');
-    });
-    await step('so does every other address', async () => {
+    await step('the menu is short, and what it does not have is the monitor list', async () => {
       const id = await page.evaluate(async () => (await (await fetch('api/v1/incidents?state=unhandled')).json()).items[0].id);
-      for (const [hash, sel] of [['#/incidents/' + id, '.pm'], ['#/expiry', '.tabs a.on[href="#/expiry"]'], ['#/config/edit', '.editor.readonly'], ['#/events', '.page'],
-        ['#/monitors/bad1', '.mon-hero'], ['#/settings/registration', 'textarea.ltr.mono'], ['#/nodes', '.page']]) {
+      for (const hash of ['#/', '#/problems', '#/incidents/' + id, '#/expiry', '#/events', '#/config/edit', '#/nodes']) {
+        await open(hash);
+        await page.waitForSelector('.mon-table tbody tr');
+        assert.equal(await at(), '#/monitors', hash + ' went elsewhere');
+      }
+      await page.locator('.side-toggle').click();
+      const menu = page.locator('.side.open .nav a');
+      await menu.first().waitFor();
+      assert.deepEqual(await menu.evaluateAll((l) => l.map((a) => a.getAttribute('href'))), ['#/monitors', '#/alerts', '#/settings']);
+    });
+    await step('a monitor and a settings tab open by their address', async () => {
+      for (const [hash, sel] of [['#/monitors/bad1', '.mon-hero'], ['#/settings/registration', 'textarea.ltr.mono']]) {
         await open(hash);
         await page.locator(sel).first().waitFor();
         await page.waitForTimeout(300);
         assert.equal(await at(), hash, hash + ' went elsewhere');
       }
-    });
-    await step('the overview is the monitor list, and the menu has the problems', async () => {
-      await open('#/');
-      await page.waitForSelector('.mon-table tbody tr');
-      await page.locator('.side-toggle').click();
-      await page.locator('.side.open .nav a[href="#/problems"]').click();
-      await page.getByText('Broken 1', { exact: true }).first().waitFor();
-      assert.equal(await at(), '#/problems');
+      assert.ok(await sideways() <= 0, 'the page scrolls sideways');
     });
     // The two gateways a server adds are at the head of the list; a scratch
     // server may have none, so the list is given one that is fine.
@@ -96,6 +94,8 @@ const WIDTH = 390, HEIGHT = 844;
       await open('#/monitors');
       const banner = page.locator('.banner', { hasText: '1 imported check may be the wrong way round' });
       await banner.waitFor();
+      assert.equal(await banner.locator('a').count(), 0, 'the page it would open is not on a phone');
+      await page.setViewportSize({ width: 1280, height: 800 });
       await banner.locator('a').click();
       await page.getByText('replace both options with absent="fatal"').waitFor();
     });

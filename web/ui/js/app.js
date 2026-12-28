@@ -270,10 +270,9 @@ const NAV = [
   ['/nodes', 'ui.nav.runmode', 'runmode'],
 ];
 
-// A phone shows a short menu and starts with the monitor list, not with the
-// overview. Every other address opens its page there as well: an alert about
-// several machines links to the problems, and phones are where alerts are read.
-const PHONE_NAV = new Set(['/monitors', '/problems', '/alerts', '/settings']);
+// A phone shows a short menu: monitors, alerts and notifications, settings.
+// Any other address opens the monitor list there.
+const PHONE_NAV = new Set(['/monitors', '/alerts', '/settings']);
 function isPhone() { return matchMedia(`(max-width: ${Math.round(860 * zoomFactor())}px)`).matches; }
 function usePhone() {
   const [phone, set] = useState(() => { const p = isPhone(); setPhone(p); return p; });
@@ -344,7 +343,7 @@ function Shell({ user, onLogout, onLang }) {
     setMini(!mini);
   };
 
-  const phoneAway = phone && first === '/';
+  const phoneAway = phone && !PHONE_NAV.has(first);
   useEffect(() => { if (phoneAway) replaceRoute('/monitors'); }, [phoneAway]);
   let view;
   const p = route.parts;
@@ -422,7 +421,7 @@ function Shell({ user, onLogout, onLang }) {
         <a class="btn sm" href="#/settings/registration">${t('ui.set.tab.registration')}</a></div></div>`}
       ${me.role === 'admin' && ov.data && ov.data.inverted_checks > 0 && html`<div class="page" style=${{ paddingBottom: 0 }}><div class="banner warning">
         <div class="spacer">${tn('ui.banner.inverted_checks', ov.data.inverted_checks)}</div>
-        <a class="btn sm" href="#/config/edit">${t('ui.banner.open')}</a></div></div>`}
+        ${!phone && html`<a class="btn sm" href="#/config/edit">${t('ui.banner.open')}</a>`}</div></div>`}
       ${view}
       ${chrome === 'top' && html`<footer class="page-foot">${accountDock}</footer>`}
     </div>
