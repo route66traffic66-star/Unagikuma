@@ -252,9 +252,9 @@ func (s *Server) prefsView(m map[string]any) map[string]any {
 // longer exists (a removed style or theme, a key that is not kept):
 // merging a write into them must not keep a deleted name alive, and
 // must not lose a registered theme or style that the view hides while
-// the installation is not registered.
-func (s *Server) storedPrefs(userID int64) map[string]any {
-	raw, _ := s.app.Store().Prefs(userID)
+// the installation is not registered. knownStyles is read before the
+// write lock is taken (see prefsPut).
+func storedPrefs(raw string, knownStyles map[string]bool) map[string]any {
 	var m map[string]any
 	_ = json.Unmarshal([]byte(raw), &m)
 	out := map[string]any{}
@@ -266,7 +266,7 @@ func (s *Server) storedPrefs(userID int64) map[string]any {
 		if k == "skin" && !themeKnown(v) {
 			continue
 		}
-		if k == "style" && !s.styleKnown(v) {
+		if k == "style" && !knownStyles[v] {
 			continue
 		}
 		out[k] = v
@@ -307,11 +307,15 @@ var prefKey = regexp.MustCompile(`^[A-Za-z0-9_+./-]{0,64}$`)
 // unrelated change), and a key set to "" is cleared. Naming a style or
 // a colour theme that does not exist is refused; naming a registered
 // one that is already kept is not a new keeping, so an unrelated
-// change that repeats it goes through while unregistered.
+// change that repeats it goes through while unregistered. The merge
+// is one write, so two tabs changing one key each keep both keys.
 func (s *Server) prefsPut(w http.ResponseWriter, r *http.Request) (any, error) {
 	var req map[string]any
 	if err := decodeJSON(r, 4<<10, &req); err != nil {
 		return nil, err
+	}
+	if req == nil {
+		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "preferences must be an object naming the values to change")
 	}
 	changes := map[string]string{}
 	for k, v := range req {
@@ -327,29 +331,46 @@ func (s *Server) prefsPut(w http.ResponseWriter, r *http.Request) (any, error) {
 	if v, ok := changes["lang"]; ok && v != "" {
 		changes["lang"] = i18n.Normalize(v)
 	}
-	stored := s.storedPrefs(authOf(r).userID)
 	if v := changes["style"]; v != "" && !s.styleKnown(v) {
 		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no style %q", v)
 	}
 	if v := changes["skin"]; v != "" && !themeKnown(v) {
 		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no colour theme %q", v)
 	}
-	if v := changes["skin"]; themeLocked(v) && v != stored["skin"] && !s.app.License().State().Registered {
-		return nil, registrationError(s)
+	// What the merge needs from outside the kept preferences is read
+	// before the write lock: the styles there are, whether the named
+	// style is a registered one, and whether this installation is.
+	knownStyles := map[string]bool{}
+	for _, st := range s.styles() {
+		knownStyles[st.ID] = true
 	}
-	if v := changes["style"]; v != "" && v != stored["style"] && s.styleRegistered(v) && !s.styleAllowed(v) {
-		return nil, registrationError(s)
+	styleLocked := s.styleRegistered(changes["style"])
+	registered := s.app.License().State().Registered
+	var regErr error
+	if !registered {
+		regErr = registrationError(s)
 	}
-	m := stored
-	for k, v := range changes {
-		if v == "" {
-			delete(m, k)
-		} else {
-			m[k] = v
+	var m map[string]any
+	err := s.app.Store().UpdatePrefs(authOf(r).userID, func(raw string) (string, error) {
+		stored := storedPrefs(raw, knownStyles)
+		if v := changes["skin"]; themeLocked(v) && v != stored["skin"] && !registered {
+			return "", regErr
 		}
-	}
-	b, _ := json.Marshal(m)
-	if err := s.app.Store().SetPrefs(authOf(r).userID, string(b)); err != nil {
+		if v := changes["style"]; v != "" && v != stored["style"] && styleLocked && !registered {
+			return "", regErr
+		}
+		m = stored
+		for k, v := range changes {
+			if v == "" {
+				delete(m, k)
+			} else {
+				m[k] = v
+			}
+		}
+		b, _ := json.Marshal(m)
+		return string(b), nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return s.prefsView(m), nil

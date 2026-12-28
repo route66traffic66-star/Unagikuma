@@ -279,3 +279,33 @@ func TestSiteLocalPauseSyncsAsPausedObservation(t *testing.T) {
 		}
 	}
 }
+
+// The seeded gateway monitors live in this site's own zone: a pause
+// overlay on one is refreshed as a paused observation on reapply, like
+// a shared monitor's, not left to go stale.
+func TestGatewayPauseObservationRefreshed(t *testing.T) {
+	a, _, _, _ := newApp(t, testConfig)
+	t.Cleanup(func() { a.store.Close() })
+	if err := a.EditSiteLocalRecord("admin", &config.RecordSpec{Name: "lan-gateway", Type: "PING", Target: "192.168.1.1"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.SetLocalPaused([]string{"lan-gateway"}, true, "admin"); err != nil || n != 1 {
+		t.Fatalf("pause gateway: %d %v", n, err)
+	}
+	m := a.SiteLocalMonitor("lan-gateway")
+	if m == nil {
+		t.Fatal("gateway monitor missing")
+	}
+	// The last word before the pause, long stale.
+	if err := a.store.RecordSiteObservation(observation.Row{NodeID: a.nodeName(), MonitorID: "lan-gateway", Status: "up", CheckedAt: a.now().Add(-time.Hour), IntervalMS: 60000, DefHash: m.DefHash}); err != nil {
+		t.Fatal(err)
+	}
+	a.syncLocalPauseObservations(a.EffectiveConfig(), a.nodeName())
+	snap, err := a.store.SiteObservationSnapshot("lan-gateway", m.DefHash, []string{a.nodeName()}, a.now())
+	if err != nil || snap == nil || len(snap.Rows) != 1 {
+		t.Fatalf("snapshot: %v %+v", err, snap)
+	}
+	if snap.Rows[0].Status != "paused" || snap.Rows[0].Stale {
+		t.Fatalf("gateway pause observation: %+v, want fresh paused", snap.Rows[0])
+	}
+}

@@ -46,7 +46,8 @@ var notCheckOpts = map[string]bool{
 	"device": true, "parent": true, "policy": true, "handler": true,
 	"disabled": true, "mute": true, "share": true, "authorized": true,
 	"nodes": true, "region": true, "scope": true, "on-filtered": true,
-	"retry": true, "timeout": true, "attempts": true,
+	"retry": true, "timeout": true, "attempts": true, "grace": true,
+	"system-channel":   true,
 	"recover-attempts": true, "degraded": true, "was": true,
 	"interval": true,
 }
@@ -104,8 +105,11 @@ func canonicalOpts(typ string, opts map[string]string) []string {
 			}
 			v = "yes"
 		case "cert-days", "cert-critical-days":
-			if v == "0" {
-				continue
+			if n, err := strconv.Atoi(v); err == nil {
+				if n == 0 {
+					continue
+				}
+				v = strconv.Itoa(n)
 			}
 		case "proto":
 			// Written into the record by the configuration reader for
@@ -137,11 +141,36 @@ func canonicalAssert(v string) string {
 	if !ok {
 		return v
 	}
-	path, tail, found := strings.Cut(rest, " ")
-	if !found {
-		return v
+	// The path ends at the first blank outside brackets, so a quoted
+	// key holding a space stays in the path.
+	depth := 0
+	var quote byte
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '"', '\'':
+			if depth > 0 {
+				quote = c
+			}
+		case '[':
+			depth++
+		case ']':
+			if depth > 0 {
+				depth--
+			}
+		case ' ', '\t':
+			if depth == 0 {
+				return "json " + canonicalJSONPath(rest[:i]) + " " + rest[i+1:]
+			}
+		}
 	}
-	return "json " + canonicalJSONPath(path) + " " + tail
+	return v
 }
 
 func isYes(v string) bool {
@@ -242,7 +271,7 @@ func canonicalTarget(typ, target string, opts map[string]string) string {
 		if u, err := url.Parse(target); err == nil && u.Host != "" {
 			scheme := strings.ToLower(u.Scheme)
 			host := strings.ToLower(u.Hostname())
-			if p := u.Port(); p != "" && p != map[string]string{"http": "80", "https": "443", "ws": "80", "wss": "443"}[scheme] {
+			if p := canonicalPort(u.Port()); p != "" && p != map[string]string{"http": "80", "https": "443", "ws": "80", "wss": "443"}[scheme] {
 				host = net.JoinHostPort(host, p)
 			} else if strings.Contains(host, ":") {
 				host = "[" + host + "]"
@@ -269,11 +298,23 @@ func canonicalTarget(typ, target string, opts map[string]string) string {
 	// tell two checks apart.
 	tls := isYes(opts["tls"])
 	if host, port, err := net.SplitHostPort(target); err == nil {
-		host = strings.ToLower(host)
-		if port == config.DefaultPort(typ, tls) || port == udpPorts[typ] {
+		host, port = strings.ToLower(host), canonicalPort(port)
+		if port == "" || port == config.DefaultPort(typ, tls) || port == udpPorts[typ] {
 			return host
 		}
 		return net.JoinHostPort(host, port)
 	}
-	return strings.ToLower(target)
+	host := strings.ToLower(target)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") && strings.Contains(host, ":") {
+		host = host[1 : len(host)-1] // a bracketed IPv6 host, no port
+	}
+	return host
+}
+
+// canonicalPort writes a port without leading zeros ("0443" is 443).
+func canonicalPort(p string) string {
+	if n, err := strconv.Atoi(p); err == nil {
+		return strconv.Itoa(n)
+	}
+	return p
 }

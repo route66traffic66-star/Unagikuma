@@ -398,6 +398,7 @@ func (a *App) renameMonitors(old, cfg *config.Config, renames map[string]string)
 			continue
 		}
 		a.engine.RenameMonitor(o, n)
+		a.renameSitePause(o, n)
 		a.log.Info("monitor renamed", "from", o, "to", n)
 	}
 }

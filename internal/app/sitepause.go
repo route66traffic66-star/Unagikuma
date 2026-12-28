@@ -96,6 +96,32 @@ func (a *App) pauseMonitor(name string) *config.Monitor {
 	return a.SiteLocalMonitor(name)
 }
 
+// renameSitePause carries this site's overlay entry over a rename, as
+// the history is carried: a check paused (or forced to run) here stays
+// that way under its new name, instead of the rename quietly starting
+// or stopping it on this site.
+// It reports whether an entry moved, so a caller whose rename already
+// applied can apply again with the overlay under the new name.
+func (a *App) renameSitePause(oldName, newName string) bool {
+	if oldName == "" || newName == "" || oldName == newName {
+		return false
+	}
+	a.sitePauseMu.Lock()
+	defer a.sitePauseMu.Unlock()
+	cur := a.loadSitePauses()
+	v, ok := cur[oldName]
+	if !ok {
+		return false
+	}
+	delete(cur, oldName)
+	cur[newName] = v
+	if err := a.saveSitePauses(cur); err != nil {
+		a.log.Warn("could not carry the site pause over a rename", "from", oldName, "to", newName, "err", err)
+		return false
+	}
+	return true
+}
+
 // EffectivelyPaused is the pause state this site applies.
 func (a *App) EffectivelyPaused(name string) bool {
 	disabled := false
@@ -152,7 +178,7 @@ func (a *App) syncLocalPauseObservations(cfg *config.Config, node string) {
 		if !paused {
 			continue
 		}
-		m := cfg.FindMonitor(name)
+		m := a.pauseMonitor(name) // shared, or this site's own (the gateway monitors)
 		if m == nil {
 			continue
 		}

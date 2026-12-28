@@ -410,8 +410,11 @@ var deriveMu sync.Mutex
 func deriveKey(pass string, salt []byte) []byte {
 	deriveMu.Lock()
 	defer func() {
-		deriveMu.Unlock()
+		// Return the derivation's memory before the next one may
+		// start: freeing after unlocking would let the next 64 MiB
+		// allocation land while this heap is still being returned.
 		debug.FreeOSMemory()
+		deriveMu.Unlock()
 	}()
 	return argon2.IDKey([]byte(pass), salt, 3, 64*1024, 4, 32)
 }

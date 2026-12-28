@@ -24,7 +24,9 @@ const (
 
 // validJSONPath reports whether p is a path in the probe's subset:
 // an optional "$", then ".name", "[index]" or `["key"]` steps (the
-// first name may also stand bare, as in "status.code").
+// first name may also stand bare, as in "status.code"). A leading
+// dot, or a "$" glued to a name, is not such a path: the source
+// tools do not read ".status" or "$status" as a direct child.
 func validJSONPath(p string) bool {
 	_, ok := jsonPathSteps(p)
 	return ok
@@ -36,7 +38,15 @@ func jsonPathSteps(p string) ([]string, bool) {
 	if p == "" || len(p) > maxJSONPathLen {
 		return nil, false
 	}
-	s := strings.TrimPrefix(p, "$")
+	s := p
+	if strings.HasPrefix(s, "$") {
+		s = s[1:]
+		if s == "" || s[0] != '.' && s[0] != '[' {
+			return nil, false
+		}
+	} else if s[0] == '.' {
+		return nil, false
+	}
 	var steps []string
 	for len(s) > 0 {
 		if len(steps) >= maxJSONPathSteps {

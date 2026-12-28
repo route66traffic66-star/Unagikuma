@@ -989,12 +989,16 @@ func (s *Server) execEditRefusal(name string, cur, next *config.Monitor, siteLoc
 	if !pluginChanged && !nodesChanged && !enabling {
 		return nil
 	}
+	// The overlay follows a rename, so it is judged under the new name
+	// exactly as under the old.
 	overlay, hasOverlay := s.app.LocalPause(name)
 	wouldRun := !next.Disabled
 	if siteLocal {
 		// It runs here only, under this site's overlay when there is one.
-		wouldRun = (!next.Disabled && !(hasOverlay && overlay)) || (hasOverlay && !overlay && next.Name == name)
-	} else if hasOverlay && !overlay && next.Name == name {
+		if hasOverlay {
+			wouldRun = !overlay
+		}
+	} else if hasOverlay && !overlay {
 		wouldRun = true // forced to run here, disabled= or not
 	}
 	if !wouldRun {
@@ -1262,7 +1266,10 @@ func (s *Server) monitorBulkPause(w http.ResponseWriter, r *http.Request) (any, 
 		if !paused && m.Type == "EXEC" {
 			if problems := s.scriptProblems(name); len(problems) > 0 {
 				if !req.Force {
-					if !already {
+					// Already running here is no skip only when nothing
+					// is left to do: a shared disabled=yes this site
+					// could clear is still waiting on the script.
+					if !already || (m.Disabled && !s.isSiteLocal(name) && s.app.ConfigAuthority()) {
 						skipped = append(skipped, name)
 					}
 					continue

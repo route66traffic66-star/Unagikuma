@@ -164,7 +164,7 @@ func (e *Engine) backstop(in *Intent, now time.Time) bool {
 	if full == "" {
 		return false
 	}
-	key := foldedKey{in.Policy, strings.Join(in.Chain, "\x00")}
+	key := foldedKey{in.Policy, audienceKey(in.Chain)}
 	b := e.folded[key]
 	if b == nil {
 		b = &backstopBuf{first: now, chain: in.Chain}

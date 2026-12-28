@@ -433,3 +433,92 @@ func TestMemberEnablesExecWithItsOwnScript(t *testing.T) {
 		t.Fatalf("member bulk enable: %d %+v", c, out)
 	}
 }
+
+// A rename carries this site's pause overlay with it, as it carries the
+// history: a paused site-local check retargeted at a missing script
+// under a new name stays paused (and resuming it then refuses), and a
+// forced-run shared check renamed onto a missing script is refused,
+// because the forced run follows the name too.
+func TestExecRenameKeepsLocalPause(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "check_ok"), []byte("#!/bin/sh\necho OK\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	probe.SetPluginDirs([]string{dir})
+	t.Cleanup(func() { probe.SetPluginDirs(nil) })
+	e := newEnv(t, "@ IN SOA unagikuma. admin.localhost. ( 2026102801 1m 15s 5s 2 )\nweb IN HTTP http://127.0.0.1:9/\n", nil)
+	e.setup()
+	if err := e.app.EditSiteLocalRecord("admin", &config.RecordSpec{Name: "x", Type: "EXEC", Target: "check_ok"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.do("POST", "/api/v1/monitors/x/pause", map[string]any{"paused": true}, nil); c != 200 {
+		t.Fatalf("pause site-local EXEC: %d", c)
+	}
+	if c := e.do("PUT", "/api/v1/monitors/x", map[string]any{"record": map[string]any{"name": "y", "type": "EXEC", "target": "check_missing"}}, nil); c != 200 {
+		t.Fatalf("rename paused site-local EXEC onto a missing script: %d", c)
+	}
+	if !e.app.EffectivelyPaused("y") || !e.app.LocalPaused("y") {
+		t.Fatal("renamed check lost this site's pause and runs a missing script")
+	}
+	if row, ok := e.app.Engine().Row("y"); !ok || !row.Paused {
+		t.Fatalf("engine row for renamed check: %+v ok=%v, want paused", row, ok)
+	}
+	var out struct{ Code string }
+	if c := e.do("POST", "/api/v1/monitors/y/pause", map[string]any{"paused": false}, &out); c != 409 || out.Code != CodeScriptsMissing {
+		t.Fatalf("resume renamed check with a missing script: %d %+v", c, out)
+	}
+
+	e2 := newEnv(t, "@ IN SOA unagikuma. admin.localhost. ( 2026102801 1m 15s 5s 2 )\nosaka IN NODE \"Osaka\"\n", nil)
+	e2.setup()
+	if c := e2.do("POST", "/api/v1/monitors", map[string]any{"record": map[string]any{"name": "x", "type": "EXEC", "target": "check_ok"}}, nil); c != 200 {
+		t.Fatalf("create: %d", c)
+	}
+	if c := e2.do("POST", "/api/v1/monitors/x/pause", map[string]any{"paused": false, "force": true}, nil); c != 200 {
+		t.Fatalf("forced enable: %d", c)
+	}
+	if c := e2.do("PUT", "/api/v1/monitors/x", map[string]any{"record": map[string]any{"name": "y", "type": "EXEC", "target": "check_missing", "opts": map[string]string{"disabled": "yes"}}}, &out); c != 409 || out.Code != CodeScriptsMissing {
+		t.Fatalf("rename forced-run EXEC onto a missing script: %d %+v", c, out)
+	}
+	if m := e2.app.Config().Config.FindMonitor("x"); m == nil || m.Target != "check_ok" {
+		t.Fatalf("refused rename was saved: %+v", m)
+	}
+	if c := e2.do("PUT", "/api/v1/monitors/x", map[string]any{"record": map[string]any{"name": "y", "type": "EXEC", "target": "check_ok", "opts": map[string]string{"disabled": "yes"}}}, nil); c != 200 {
+		t.Fatalf("rename forced-run EXEC keeping its script: %d", c)
+	}
+	if v, ok := e2.app.LocalPause("y"); !ok || v || e2.app.EffectivelyPaused("y") {
+		t.Fatalf("forced run did not follow the rename: overlay=%v ok=%v", v, ok)
+	}
+}
+
+// A bulk resume that cannot clear shared disabled=yes because a node
+// still lacks the script (or is offline) reports the check as skipped,
+// even when a forced enable already runs it on this site.
+func TestBulkResumeAfterForceReportsSkippedWhileNodeMissing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "check_ok"), []byte("#!/bin/sh\necho OK\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	probe.SetPluginDirs([]string{dir})
+	t.Cleanup(func() { probe.SetPluginDirs(nil) })
+	e := newEnv(t, "@ IN SOA unagikuma. admin.localhost. ( 2026102801 1m 15s 5s 2 )\nosaka IN NODE \"Osaka\"\n", nil)
+	e.setup()
+	if c := e.do("POST", "/api/v1/monitors", map[string]any{"record": map[string]any{"name": "x", "type": "EXEC", "target": "check_ok"}}, nil); c != 200 {
+		t.Fatalf("create: %d", c)
+	}
+	if c := e.do("POST", "/api/v1/monitors/bulk_pause", map[string]any{"names": []string{"x"}, "paused": false, "force": true}, nil); c != 200 {
+		t.Fatalf("forced bulk resume: %d", c)
+	}
+	var bulk struct {
+		Changed int
+		Skipped []string
+	}
+	if c := e.do("POST", "/api/v1/monitors/bulk_pause", map[string]any{"names": []string{"x"}, "paused": false}, &bulk); c != 200 {
+		t.Fatalf("bulk resume: %d", c)
+	}
+	if bulk.Changed != 0 || len(bulk.Skipped) != 1 || bulk.Skipped[0] != "x" {
+		t.Fatalf("bulk resume while the node is still offline: %+v, want x skipped", bulk)
+	}
+	if !e.app.Config().Config.FindMonitor("x").Disabled {
+		t.Fatal("shared disabled was cleared while a node is offline")
+	}
+}

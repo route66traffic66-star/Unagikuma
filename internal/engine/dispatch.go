@@ -429,11 +429,16 @@ func (e *Engine) takeUnsent(since time.Time) string {
 // instance name, which the operator can rename in between. The
 // channel names are no part of it either: renaming a channel must not
 // orphan the ticket, and an escalation summary speaks for the same
-// standing incident as the policy's own.
-func (e *Engine) digestIncidentID(pol string, network bool) string {
+// standing incident as the policy's own. A summary of minor problems
+// only has its own: sharing the failures' incident would let a minor
+// recovery resolve their ticket while services are still down.
+func (e *Engine) digestIncidentID(pol string, network, low bool) string {
 	scope := "service"
 	if network {
 		scope = "network"
+	}
+	if low {
+		scope += "-low"
 	}
 	sum := sha256.Sum256([]byte(e.cfg.InstallID + "\x00" + pol + "\x00" + scope))
 	return "digest-" + hex.EncodeToString(sum[:8])
@@ -444,13 +449,24 @@ func (e *Engine) digestIncidentID(pol string, network bool) string {
 // network says the summary is the policy's network one, which stands
 // for its own incident (see digestIncidentID).
 func (e *Engine) digest(pol string, chain []string, network bool, title, status, body string, q []*Intent, now time.Time) {
+	low := allLow(q)
 	prio := "high"
-	if status == StatusOK || allLow(q) {
+	if status == StatusOK || low {
 		prio = "low"
+	}
+	network = network && len(e.policy(pol).Network) > 0
+	gid := e.digestIncidentID(pol, network, low)
+	if status == StatusOK && e.scopeStillOpen(pol, network, low) {
+		// The queue is all back, the policy is not: resolving the
+		// standing incident now would close its ticket on services
+		// still down. The summary still says these are back; it
+		// names no standing incident, so no resolve is sent. The
+		// summary that finds nothing of the scope open closes it.
+		gid = ""
 	}
 	d := &Intent{Kind: "DIGEST", Policy: pol, CreatedAt: now, DueAt: now, Chain: chain, Covers: failuresIn(q),
 		Message: notify.Message{Kind: "DIGEST", Priority: prio, Status: status, Title: title, Body: body, Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang,
-			GlobalIncidentID: e.digestIncidentID(pol, network && len(e.policy(pol).Network) > 0)}}
+			GlobalIncidentID: gid}}
 	e.enqueue(d)
 }
 
@@ -502,7 +518,7 @@ func (e *Engine) coalesce(now time.Time) {
 	byAudience := map[audience][]*Intent{}
 	var order []audience
 	for _, in := range e.pendingIntents() {
-		if !in.held.IsZero() || in.System || in.Message.DryRun || in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 {
+		if !in.held.IsZero() || in.System || in.Message.DryRun || len(in.Delivery.Steps) == 0 || in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 {
 			continue // only untouched, mergeable notices
 		}
 		switch NoticeKind(in.Kind) {
@@ -510,7 +526,7 @@ func (e *Engine) coalesce(now time.Time) {
 		default:
 			continue // digests, drills, reports and the like stand alone
 		}
-		k := audience{in.Policy, strings.Join(in.Chain, "\x00")}
+		k := audience{in.Policy, audienceKey(in.Chain)}
 		if byAudience[k] == nil {
 			order = append(order, k)
 		}
@@ -578,4 +594,16 @@ func unionChain(a, b []string) []string {
 		}
 	}
 	return out
+}
+
+// audienceKey names an explicit chain as the audience it reaches: every
+// channel of it is notified, so order and repeats do not make another
+// audience. The policy's own chain is the empty key.
+func audienceKey(chain []string) string {
+	if len(chain) == 0 {
+		return ""
+	}
+	sorted := slices.Clone(chain)
+	slices.Sort(sorted)
+	return strings.Join(slices.Compact(sorted), "\x00")
 }

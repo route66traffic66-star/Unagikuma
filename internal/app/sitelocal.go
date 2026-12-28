@@ -302,7 +302,7 @@ func (a *App) SiteLocalMonitor(name string) *config.Monitor {
 
 // EditSiteLocalRecord upserts or deletes a site-local monitor record.
 func (a *App) EditSiteLocalRecord(author string, spec *config.RecordSpec, deleteName string) error {
-	return a.editSiteLocal(author, func(f *config.File) error {
+	err := a.editSiteLocal(author, func(f *config.File) error {
 		if deleteName != "" {
 			if err := f.DeleteRecord(deleteName); err != nil {
 				return err
@@ -313,6 +313,10 @@ func (a *App) EditSiteLocalRecord(author string, spec *config.RecordSpec, delete
 		}
 		return nil
 	})
+	if err == nil && spec != nil && deleteName != "" && a.renameSitePause(deleteName, spec.Name) {
+		a.reapply() // the edit applied before the overlay moved
+	}
+	return err
 }
 
 // SiteLocalAfter is this site's own configuration as it would be with a

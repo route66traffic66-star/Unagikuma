@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -214,6 +215,43 @@ func (s *Store) SetSetting(key, value string) error {
 	defer s.wmu.Unlock()
 	_, err := s.core.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
 	return err
+}
+
+// SetSettings writes several settings keys (and removes the named
+// ones) as one write: a caller that carries several values together
+// never leaves a mix of two such writes, or half of one that failed.
+func (s *Store) SetSettings(values map[string]string, deletes []string) error {
+	if _, ok := values["db_epoch"]; ok {
+		defer s.epoch.Store(nil) // read again
+	}
+	for _, key := range deletes {
+		if key == "db_epoch" {
+			defer s.epoch.Store(nil)
+		}
+	}
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	tx, err := s.core.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if _, err := tx.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, values[key]); err != nil {
+			return err
+		}
+	}
+	for _, key := range deletes {
+		if _, err := tx.Exec(`DELETE FROM settings WHERE key=?`, key); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // DeleteSetting removes a settings key.

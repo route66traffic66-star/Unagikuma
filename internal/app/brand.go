@@ -21,8 +21,12 @@ import (
 // ProductName is the name shown when no other is set.
 const ProductName = "Unagikuma"
 
+// BrandNameKey is the settings key the brand name is kept under, for a
+// write that carries it with the default style and theme as one.
+const BrandNameKey = "brand.name"
+
 const (
-	brandNameKey = "brand.name"
+	brandNameKey = BrandNameKey
 	brandLogoKey = "brand.logo"
 	brandIconKey = "brand.icon"
 )

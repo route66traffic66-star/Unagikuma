@@ -195,7 +195,7 @@ func (s *Server) brandPublic(w http.ResponseWriter, r *http.Request) {
 func (s *Server) brandRev() string {
 	h := sha256.New()
 	st := s.app.Store()
-	for _, k := range []string{"brand.name", "brand.logo", "brand.icon", styleDefaultKey, themeDefaultKey} {
+	for _, k := range []string{app.BrandNameKey, "brand.logo", "brand.icon", styleDefaultKey, themeDefaultKey} {
 		v, _ := st.Setting(k)
 		h.Write([]byte(k + "=" + v + "\x00"))
 	}
@@ -211,22 +211,45 @@ func (s *Server) brandGet(w http.ResponseWriter, r *http.Request) (any, error) {
 		"style": s.defaultStyle(), "theme": s.defaultTheme(), "product": app.ProductName}, nil
 }
 
+// brandField is one branding value as written: absent keeps the kept
+// value, and null is not a string (the published schema says string).
+type brandField struct {
+	set   bool
+	value string
+}
+
+func (f *brandField) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return errors.New("must be a string")
+	}
+	if err := json.Unmarshal(b, &f.value); err != nil {
+		return err
+	}
+	f.set = true
+	return nil
+}
+
 func (s *Server) brandPut(w http.ResponseWriter, r *http.Request) (any, error) {
-	var req struct {
-		Name  *string `json:"name"`
-		Style *string `json:"style"`
-		Theme *string `json:"theme"`
+	var req *struct {
+		Name  brandField `json:"name"`
+		Style brandField `json:"style"`
+		Theme brandField `json:"theme"`
 	}
 	if err := decodeJSON(r, 4<<10, &req); err != nil {
 		return nil, err
 	}
+	if req == nil {
+		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "branding must be an object naming the values to change")
+	}
 	// Branding (the name and images), a registered style and a
 	// registered colour theme all need a registered installation.
 	// Clearing a stored name stays possible unregistered. Every value
-	// is checked before any of them is written: a refused write leaves
-	// the style, the theme and the name as they were.
-	if req.Style != nil {
-		v := *req.Style
+	// is checked before any of them is written, and they are written
+	// as one: a refused or failed write leaves the style, the theme
+	// and the name as they were, and two writes at the same moment
+	// leave one of them whole.
+	if req.Style.set {
+		v := req.Style.value
 		if v != styleClassic && !s.styleKnown(v) {
 			return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no style %q", v)
 		}
@@ -234,8 +257,8 @@ func (s *Server) brandPut(w http.ResponseWriter, r *http.Request) (any, error) {
 			return nil, registrationError(s)
 		}
 	}
-	if req.Theme != nil {
-		v := *req.Theme
+	if req.Theme.set {
+		v := req.Theme.value
 		if !themeKnown(v) {
 			return nil, Errorf(http.StatusBadRequest, CodeInvalid, "no colour theme %q", v)
 		}
@@ -243,33 +266,43 @@ func (s *Server) brandPut(w http.ResponseWriter, r *http.Request) (any, error) {
 			return nil, registrationError(s)
 		}
 	}
-	if req.Name != nil {
-		if strings.TrimSpace(*req.Name) != "" && !s.app.License().State().Registered {
+	if req.Name.set {
+		if strings.TrimSpace(req.Name.value) != "" && !s.app.License().State().Registered {
 			return nil, registrationError(s)
 		}
-		if err := app.ValidateBrandName(*req.Name); err != nil {
+		if err := app.ValidateBrandName(req.Name.value); err != nil {
 			return nil, brandError(err)
 		}
 	}
-	if req.Style != nil {
-		if err := s.app.Store().SetSetting(styleDefaultKey, *req.Style); err != nil {
+	values := map[string]string{}
+	var deletes []string
+	if req.Style.set {
+		values[styleDefaultKey] = req.Style.value
+	}
+	if req.Theme.set {
+		values[themeDefaultKey] = req.Theme.value
+	}
+	if req.Name.set {
+		if name := strings.TrimSpace(req.Name.value); name == "" {
+			deletes = append(deletes, app.BrandNameKey)
+		} else {
+			values[app.BrandNameKey] = name
+		}
+	}
+	if len(values) > 0 || len(deletes) > 0 {
+		if err := s.app.Store().SetSettings(values, deletes); err != nil {
 			return nil, err
 		}
-		auditOf(r).note("style", *req.Style)
-		defer s.app.EmitBrand()
+		s.app.EmitBrand()
 	}
-	if req.Theme != nil {
-		if err := s.app.Store().SetSetting(themeDefaultKey, *req.Theme); err != nil {
-			return nil, err
-		}
-		auditOf(r).note("theme", *req.Theme)
-		defer s.app.EmitBrand()
+	if req.Style.set {
+		auditOf(r).note("style", req.Style.value)
 	}
-	if req.Name != nil {
-		if err := s.app.SetBrandName(*req.Name); err != nil {
-			return nil, brandError(err)
-		}
-		auditOf(r).note("name", strings.TrimSpace(*req.Name))
+	if req.Theme.set {
+		auditOf(r).note("theme", req.Theme.value)
+	}
+	if req.Name.set {
+		auditOf(r).note("name", strings.TrimSpace(req.Name.value))
 	}
 	auditOf(r).target = "branding"
 	return s.brandGet(w, r)

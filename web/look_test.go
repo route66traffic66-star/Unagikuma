@@ -40,7 +40,7 @@ func TestPhoneTabExpiryAndPickerFallback(t *testing.T) {
 	styles := readUI(t, "js/styles.js")
 	for _, want := range []string{
 		"await put('/preferences', { style: id || '' });",
-		"await put('/preferences', { skin });",
+		"await put('/preferences', { skin: applied });",
 	} {
 		if !strings.Contains(styles, want) {
 			t.Errorf("styles.js lacks %q: a preference change must send one key for the server to merge", want)
@@ -135,6 +135,38 @@ st.signedOut();
 assert(st.previewStyle() === '' && st.currentSkin() === '', 'signed out look kept');
 assert(localStorage.getItem('unagikuma.skin') === '', 'signed out skin cache kept');
 assert(document.documentElement.dataset.style === 'classic', 'signed out style kept');
+// Previewing a locked style does not keep it in the cache a later tab
+// would wear before the server answers.
+localStorage.setItem('unagikuma.style', 'noc');
+sessionStorage.setItem('unagikuma.preview.style', 'noc');
+await st.loadBrand();
+assert(localStorage.getItem('unagikuma.style') === '', 'previewed locked style kept in cache: ' + localStorage.getItem('unagikuma.style'));
+assert(st.previewStyle() === 'noc' && document.documentElement.dataset.style === 'noc', 'locked style preview stopped');
+st.setPreviewStyle('');
+// A brand answer that says registered themes may not be kept here
+// takes a locked account theme off, cache included.
+st.applySkin('ocean');
+await st.loadBrand();
+assert(st.currentSkin() === '', 'locked skin kept after brand load: ' + st.currentSkin());
+assert(localStorage.getItem('unagikuma.skin') === '', 'locked skin cache kept after brand load');
+// A refused preference write leaves the theme that was kept, not the
+// one that was refused, worn or cached.
+st.applySkin('country');
+globalThis.fetch = async () => ({ ok: false, status: 402,
+  headers: { get: () => 'application/json' },
+  json: async () => ({ code: 'registration_required', message: 'no' }) });
+let refused = false;
+try { await st.setMySkin('ocean'); } catch { refused = true; }
+assert(refused, 'refused skin write did not fail');
+assert(st.currentSkin() === 'country', 'refused skin worn: ' + st.currentSkin());
+assert(localStorage.getItem('unagikuma.skin') === 'country', 'refused skin cached');
+// Preferences that cannot be read wear the installation look, as a
+// style that cannot be read already does.
+globalThis.fetch = async () => ({ ok: false, status: 500,
+  headers: { get: () => 'application/json' },
+  json: async () => ({ code: 'internal', message: 'no' }) });
+await st.loadMyStyle();
+assert(st.currentSkin() === '' && localStorage.getItem('unagikuma.skin') === '', 'unreadable preferences kept the skin');
 console.log('ok');
 `
 	cmd := exec.Command(node, "--input-type=module", "-e", script,

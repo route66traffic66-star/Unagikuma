@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.10.7 — 2026-12-28
+
+**Fixed**
+- Notification summaries: a recovery summary no longer resolves an incident while part of the same scope is still down, and a minor summary pairs with its own incident instead of a failure's; escalation and grouping keep their audience and routing.
+- Import: a check condition that cannot be carried plainly is reported as not carried instead of being silently changed, and re-importing an unchanged check no longer makes a duplicate copy.
+- Cluster EXEC checks: renaming a paused check keeps it paused until its script is present, and bulk resume reports the checks it could not enable.
+- Console and API: preference and branding changes apply as one write, a locked theme or style does not leak into the next account or stay on after a refused change, and an empty request body is refused as documented.
+
 ## v3.10.6 — 2026-12-28
 
 **Fixed**

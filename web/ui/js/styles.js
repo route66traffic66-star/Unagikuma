@@ -123,9 +123,10 @@ export async function loadBrand() {
     Object.assign(brand, b);
     // The server's list is the one that counts: a cached style it does
     // not name, or may not keep here, and a preview of a style that is
-    // gone are pruned, not worn or listed.
+    // gone are pruned, not worn or listed. Previewing a locked style
+    // in this tab does not keep it in the cache a later tab would wear.
     const cached = storage();
-    if (cached && cached !== previewStyle() && !brand.styles.some(s => s.id === cached && s.allowed)) {
+    if (cached && !brand.styles.some(s => s.id === cached && s.allowed)) {
       storageSet(CACHE, '');
       storageSet(CHROME_CACHE, '');
     }
@@ -135,6 +136,10 @@ export async function loadBrand() {
     }
     setProduct(b.name);
     setInstallTheme(b.theme);
+    // Registered themes may not be kept here: a locked account theme
+    // comes off (a preview of one in this tab stays a preview), as a
+    // locked cached style does above.
+    if (b.themes_allowed === false && skin && !themeFree(parseTheme(skin).id)) applySkin('');
     changed = typeof b.rev === 'string' && b.rev !== brandRevision;
     if (typeof b.rev === 'string') brandRevision = b.rev;
   } catch { /* keep the defaults */ }
@@ -152,7 +157,7 @@ export async function loadMyStyle() {
     const p = await get('/preferences');
     mine = (p && typeof p.style === 'string') ? p.style : '';
     applySkin(p ? p.skin : ''); // a number from the old colour schemes is not a theme: the default is worn
-  } catch { mine = ''; }
+  } catch { mine = ''; applySkin(''); }
   applyStyle(currentStyle());
 }
 
@@ -320,9 +325,18 @@ export function applyCachedSkin() {
   applySkin(storageGet(SKIN_CACHE));
 }
 export async function setMySkin(word) {
+  const before = skin;
   applySkin(word);
-  // One key, merged by the server (see setMyStyle).
-  await put('/preferences', { skin });
+  const applied = skin;
+  try {
+    // One key, merged by the server (see setMyStyle).
+    await put('/preferences', { skin: applied });
+  } catch (err) {
+    // A refused write keeps the theme that was kept: the refused one
+    // is neither worn nor cached for the next visit.
+    if (skin === applied) applySkin(before);
+    throw err;
+  }
 }
 // nextTheme is the word for the palette button. The free default cycles
 // brand.light -> country -> brand.dark. A colour theme (kept or

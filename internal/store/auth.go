@@ -754,6 +754,36 @@ func (s *Store) SetPrefs(userID int64, prefs string) error {
 	return err
 }
 
+// UpdatePrefs replaces a user's UI preferences with what update makes
+// of the kept ones, as one write: two merges at the same moment (two
+// tabs changing one key each) cannot lose each other's key, and an
+// update that refuses writes nothing. ErrNotFound when the account is
+// gone. update runs under the write lock and must not call the store.
+func (s *Store) UpdatePrefs(userID int64, update func(string) (string, error)) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	var prefs sql.NullString
+	err := s.core.QueryRow(`SELECT prefs FROM users WHERE id=?`, userID).Scan(&prefs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	next, err := update(prefs.String)
+	if err != nil {
+		return err
+	}
+	res, err := s.core.Exec(`UPDATE users SET prefs=? WHERE id=?`, next, userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // Token is an API token (the plaintext is shown once at creation).
 type Token struct {
 	ID     int64    `json:"id"`

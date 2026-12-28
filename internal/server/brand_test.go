@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -487,5 +488,62 @@ func TestBrandingPutChecksAllBeforeWriting(t *testing.T) {
 	}
 	if n, st, th := kept(); n != "Harbour Ops" || st != "harbour" || th != "ocean" {
 		t.Fatalf("kept: %q %q %q", n, st, th)
+	}
+}
+
+// A branding write is one write: two at the same moment leave one of
+// them whole, never a mix, and null is not a string the schema allows.
+func TestBrandingConcurrentWholeAndNull(t *testing.T) {
+	e := newEnv(t, testBind, brandUI)
+	e.setup()
+	e.register()
+	for _, body := range []string{"null", `{"style":null}`, `{"theme":null}`, `{"name":null}`} {
+		if c, _ := e.raw("PUT", "/api/v1/branding", []byte(body), "application/json"); c != 400 {
+			t.Fatalf("branding %s: %d", body, c)
+		}
+	}
+	bodies := []string{
+		`{"style":"plain","theme":"country","name":"Alpha"}`,
+		`{"style":"harbour","theme":"brand","name":"Beta"}`,
+	}
+	for round := 0; round < 50; round++ {
+		start := make(chan struct{})
+		codes := make(chan int, len(bodies))
+		var wg sync.WaitGroup
+		for _, body := range bodies {
+			wg.Add(1)
+			go func(body string) {
+				defer wg.Done()
+				<-start
+				req, _ := http.NewRequest("PUT", e.ts.URL+"/api/v1/branding", bytes.NewReader([]byte(body)))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("X-Unagikuma-CSRF", e.csrf)
+				resp, err := e.c.Do(req)
+				if err != nil {
+					codes <- 0
+					return
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+				codes <- resp.StatusCode
+			}(body)
+		}
+		close(start)
+		wg.Wait()
+		close(codes)
+		for c := range codes {
+			if c != 200 {
+				t.Fatalf("round %d: concurrent branding: %d", round, c)
+			}
+		}
+		var b struct{ Name, Style, Theme string }
+		if c := e.do("GET", "/api/v1/branding", nil, &b); c != 200 {
+			t.Fatalf("round %d: branding: %d", round, c)
+		}
+		alpha := b.Name == "Alpha" && b.Style == "plain" && b.Theme == "country"
+		beta := b.Name == "Beta" && b.Style == "harbour" && b.Theme == "brand"
+		if !alpha && !beta {
+			t.Fatalf("round %d: a mix of two branding writes was kept: %+v", round, b)
+		}
 	}
 }

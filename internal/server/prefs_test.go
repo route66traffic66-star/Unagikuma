@@ -1,6 +1,10 @@
 package server
 
 import (
+	"bytes"
+	"io"
+	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -95,5 +99,59 @@ func TestPreferencesMergeAndLockedKept(t *testing.T) {
 	_ = e.do("GET", "/api/v1/preferences", nil, &prefs)
 	if _, ok := prefs["skin"]; ok || prefs["style"] != "plain" {
 		t.Fatalf("after clearing one key: %v", prefs)
+	}
+}
+
+// Merging one key at a time must not lose a key another tab merged at
+// the same moment, and a body that is not an object is refused as the
+// published schema says.
+func TestPreferencesConcurrentMergeAndNull(t *testing.T) {
+	e := newEnv(t, testBind, packUI)
+	e.setup()
+	if c, _ := e.raw("PUT", "/api/v1/preferences", []byte("null"), "application/json"); c != 400 {
+		t.Fatalf("null preferences: %d", c)
+	}
+	uid, err := e.app.Store().UserID("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := []string{`{"style":"plain"}`, `{"skin":"country"}`, `{"lang":"ja"}`, `{"timezone":"Asia/Tokyo"}`}
+	for round := 0; round < 30; round++ {
+		if err := e.app.Store().SetPrefs(uid, `{}`); err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		codes := make(chan int, len(bodies))
+		var wg sync.WaitGroup
+		for _, body := range bodies {
+			wg.Add(1)
+			go func(body string) {
+				defer wg.Done()
+				<-start
+				req, _ := http.NewRequest("PUT", e.ts.URL+"/api/v1/preferences", bytes.NewReader([]byte(body)))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("X-Unagikuma-CSRF", e.csrf)
+				resp, err := e.c.Do(req)
+				if err != nil {
+					codes <- 0
+					return
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+				codes <- resp.StatusCode
+			}(body)
+		}
+		close(start)
+		wg.Wait()
+		close(codes)
+		for c := range codes {
+			if c != 200 {
+				t.Fatalf("round %d: concurrent merge: %d", round, c)
+			}
+		}
+		var prefs map[string]any
+		if c := e.do("GET", "/api/v1/preferences", nil, &prefs); c != 200 || len(prefs) != 4 {
+			t.Fatalf("round %d: a merged key was lost: %d %v", round, c, prefs)
+		}
 	}
 }

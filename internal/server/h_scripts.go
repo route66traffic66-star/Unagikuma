@@ -224,7 +224,7 @@ func (s *Server) scriptProblems(name string) []scriptCell {
 		if s.app.ConfigAuthority() {
 			return bad
 		}
-		self := s.app.SiteName()
+		self, _, _ := s.scriptInventory() // the name the cells were judged under
 		kept := bad[:0]
 		for _, n := range bad {
 			if n.Node == self {

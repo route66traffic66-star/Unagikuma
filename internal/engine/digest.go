@@ -115,6 +115,12 @@ func (e *Engine) dnsMonitors(in *Intent) ([]string, bool) {
 			for _, it := range h.Down {
 				add(it.Monitor, it.Reason)
 			}
+			for _, it := range h.Pending {
+				// The message speaks for the pending services too:
+				// one failing for another reason makes the group a
+				// mix, not names failing to resolve together.
+				add(it.Monitor, it.Reason)
+			}
 			for _, it := range h.Back {
 				// A group recovery clears the reason of the services
 				// that are back; their incidents still carry it.
@@ -256,4 +262,33 @@ func digestLine(in *Intent) string {
 		line += " — " + i18n.T(m.Lang, "msg.observations", "table", notify.ObservationText(m.Lang, obs, m.Site))
 	}
 	return line
+}
+
+// scopeStillOpen reports whether an incident of the policy's digest
+// scope is still open: the network scope when the policy has a network
+// chain, the minor scope for a summary of minor problems only, the
+// service scope otherwise (every incident, when there is no network
+// chain to take the name failures). A recovery summary must not
+// resolve the standing incident while its scope is still down.
+func (e *Engine) scopeStillOpen(pol string, network, low bool) bool {
+	for _, inc := range e.incidents {
+		if inc.Policy != pol || !inc.State.Open() || inc.State.Drill {
+			continue
+		}
+		if low != (inc.Kind == IncidentLow || inc.Kind == IncidentRegional) {
+			continue
+		}
+		if !low && inc.Kind != IncidentNormal {
+			continue
+		}
+		dns := inc.Reason == probe.ReasonDNSResolve
+		switch {
+		case network && !dns:
+			continue
+		case !network && dns && len(e.policy(pol).Network) > 0:
+			continue // the network summary's ticket, not this one
+		}
+		return true
+	}
+	return false
 }

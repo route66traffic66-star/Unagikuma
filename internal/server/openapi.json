@@ -3027,7 +3027,7 @@
       "url": "https://github.com/route66traffic66-star/Unagikuma/blob/main/LICENSE"
     },
     "title": "Unagikuma API",
-    "version": "3.10.6"
+    "version": "3.10.7"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6039,7 +6039,7 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "description": "The values to change; every field is optional and a field that is not named keeps its value. All values are checked before any is written.",
+                "description": "The values to change; every field is optional and a field that is not named keeps its value. All values are checked before any is written, and they are written as one.",
                 "properties": {
                   "name": {
                     "type": "string"
@@ -22903,7 +22903,7 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "description": "The values to change, merged into the kept preferences: a key that is not named keeps its value, and a key set to \"\" is cleared. A style or colour theme that does not exist is refused.",
+                "description": "The values to change, merged into the kept preferences as one write: a key that is not named keeps its value, and a key set to \"\" is cleared. A style or colour theme that does not exist is refused.",
                 "properties": {
                   "lang": {
                     "type": "string"

@@ -581,7 +581,10 @@ func (cs *gatusCond) bodyPath(cond string) {
 	notCarried := func(why string) {
 		m.note("The condition "+strconv.Quote(cond)+" was not carried over: "+why+".", "")
 	}
-	if !validJSONPath(path) {
+	// Validate the path as written, with its leading dot: the
+	// trimmed form would hide a recursive descent ("..id" trims to
+	// ".id", a direct child) and a dot before a bracket step.
+	if !validJSONPath("$" + g[1]) {
 		notCarried("only .name, [index] and [\"key\"] steps can be checked here, so this path (a wildcard or a huge index, say) has no equivalent")
 		return
 	}

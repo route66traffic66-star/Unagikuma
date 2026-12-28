@@ -115,9 +115,19 @@ func (a *App) useReplica(text []byte, at time.Time) error {
 	}
 	member := a.isMember()
 	r.mu.Lock()
+	old := r.cfg
 	news := !slices.Equal(r.aside, aside)
 	r.cfg, r.local, r.copied, r.aside, r.refused = cfg, member, at, aside, ""
 	r.mu.Unlock()
+	if old != nil {
+		// A rename on the master (was=) carries this site's pause
+		// overlay with it here too, as renameMonitors does there.
+		for _, m := range cfg.Monitors {
+			if w := m.Opts["was"]; w != "" && w != m.Name && old.FindMonitor(w) != nil && cfg.FindMonitor(w) == nil && old.FindMonitor(m.Name) == nil {
+				a.renameSitePause(w, m.Name)
+			}
+		}
+	}
 	if news && len(aside) > 0 {
 		a.log.Warn("this release cannot read all of the master's configuration: upgrade Unagikuma on this machine", "count", len(aside), "left_out", firstAsides(aside, 10))
 	}
