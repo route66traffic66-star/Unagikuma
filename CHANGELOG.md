@@ -5,6 +5,9 @@
 **Changed**
 - On a phone the menu and the addresses are as before v3.10.2: the menu has monitors, alerts and notifications, and settings, and an address it does not have, such as the link of an alert about several machines, opens the monitor list, where what fails comes first. The entry for the problems is gone from it.
 
+**Fixed**
+- A gateway monitor was judged as an ordinary ping from the moment it was added until the next change of the configuration or restart (since v3.10.6): on a new installation a gateway that ignores pings raised an alert although the traffic passed, and the daily report counted it as a service.
+
 ## v3.10.8 — 2026-12-29
 
 **Fixed**

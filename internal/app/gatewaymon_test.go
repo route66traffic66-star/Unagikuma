@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/githubflyideas/unagikuma/internal/engine"
 	"github.com/githubflyideas/unagikuma/internal/store"
@@ -267,5 +269,36 @@ func TestTheEngineKnowsAGatewayMonitor(t *testing.T) {
 		if m.Gateway != (m.Name == "lan-gateway") {
 			t.Errorf("%s: Gateway %v", m.Name, m.Gateway)
 		}
+	}
+}
+
+// A gateway monitor counts as one from the moment it is added, not only
+// after the next change of the configuration or the next start: until then a
+// gateway that ignores pings would be told as a failure, and the daily report
+// would count it as a service.
+func TestAnAddedGatewayMonitorIsKnownAtOnce(t *testing.T) {
+	a, _, _, _ := newApp(t, testConfig)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	defer func() { cancel(); <-done; a.store.Close() }()
+	if _, err := a.EditConfig("alice", "exit", func(f *config.File) error {
+		return f.SetTunables(map[string]string{"localnet.exit-target": "114.114.114.114"}, nil)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.ensureGatewayMonitors()
+	waitFor(t, "the checks to be OK", 10*time.Second, func() bool {
+		for _, n := range []string{"web", "dns", "internet-gateway"} {
+			if r, ok := a.engine.Row(n); !ok || r.Status != engine.StatusOK {
+				return false
+			}
+		}
+		return true
+	})
+	added := a.engine.DailyReport()
+	a.reapply()
+	if later := a.engine.DailyReport(); added.Title != later.Title || added.Body != later.Body {
+		t.Errorf("the gateway counts as a service at first:\n%s\n%s\nand later:\n%s\n%s", added.Title, added.Body, later.Title, later.Body)
 	}
 }

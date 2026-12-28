@@ -128,6 +128,7 @@ func (a *App) ensureGatewayMonitors() {
 		}
 		_ = a.store.SetSetting(g.setting, addr)
 		if before == "" {
+			a.reapply() // the edit applied before the record was claimed
 			a.noteGatewayMonitorAdded(g, addr)
 		}
 	}
