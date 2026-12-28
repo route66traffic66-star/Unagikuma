@@ -129,6 +129,9 @@ func TestDigestOfRecoveriesIsNoAlarm(t *testing.T) {
 	if d.Kind != "DIGEST" || strings.Contains(title, "failing") || strings.Contains(title, "act now") || !strings.Contains(title, "34") || !strings.HasPrefix(title, "🟢") {
 		t.Fatalf("34 services are back, and the title is %q", title)
 	}
+	if d.Message.Status != StatusOK || d.Message.Priority != "low" {
+		t.Fatalf("recovery-only digest should have status=%q priority=%q, got status=%q priority=%q", StatusOK, "low", d.Message.Status, d.Message.Priority)
+	}
 	for _, want := range append([]string{"all 20 services are back"}, names...) {
 		if !strings.Contains(body, want) {
 			t.Errorf("%q is not in the summary:\n%s", want, body)

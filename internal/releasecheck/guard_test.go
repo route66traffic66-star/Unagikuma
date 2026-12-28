@@ -308,7 +308,8 @@ func runGuard(t *testing.T, script, dir string, env ...string) ([]byte, error) {
 		cmd = exec.Command(script)
 	}
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	// Clear BASH_ENV so a host login hook cannot change directory before the script runs.
+	cmd.Env = append(append(os.Environ(), "BASH_ENV="), env...)
 	return cmd.CombinedOutput()
 }
 

@@ -214,8 +214,11 @@ func (s *Sender) build(ctx context.Context, ch Channel, m *Message) (*http.Reque
 // (DingTalk, WeCom) or user ids (Feishu). Recoveries, reports and change
 // notices mention nobody: they need no one's attention.
 func mentions(at string, m *Message) []string {
+	if isRecovery(m) {
+		return nil
+	}
 	switch m.Kind {
-	case "RECOVERY", "REPORT", "CHANGE", "STATUS":
+	case "REPORT", "CHANGE", "STATUS":
 		return nil
 	}
 	var out []string

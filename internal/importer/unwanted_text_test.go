@@ -167,3 +167,32 @@ define host { host_name shop
 		t.Errorf("-s: %v", cfg.FindMonitor("shop-string").Opts)
 	}
 }
+
+func TestPlainChoicesGroupedAlternation(t *testing.T) {
+	cases := []struct {
+		pattern string
+		want    []string
+	}{
+		{"Maintenance", []string{"Maintenance"}},
+		{"(Maintenance)", []string{"Maintenance"}},
+		{"fatal|out of memory", []string{"fatal", "out of memory"}},
+		{"(fatal|out of memory)", []string{"fatal", "out of memory"}},
+		{"(fatal|(out of memory|panic))", []string{"fatal", "out of memory", "panic"}},
+		{"err[0-9]+", nil},
+		{"(?i)fatal|panic", nil},
+		{"fatal|", nil},
+		{" leading|ok", nil},
+	}
+	for _, tc := range cases {
+		got := plainChoices(tc.pattern)
+		if len(got) != len(tc.want) {
+			t.Errorf("plainChoices(%q) = %v, want %v", tc.pattern, got, tc.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Errorf("plainChoices(%q)[%d] = %q, want %q", tc.pattern, i, got[i], tc.want[i])
+			}
+		}
+	}
+}

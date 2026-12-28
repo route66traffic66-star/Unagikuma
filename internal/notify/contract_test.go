@@ -416,6 +416,14 @@ func TestMentions(t *testing.T) {
 	if d = send("dingtalk", "https://oapi.dingtalk.com/robot/send?access_token=t", "all", rec); d["at"] != nil {
 		t.Errorf("a recovery mentions: %v", d["at"])
 	}
+	for _, kind := range []string{"DIGEST", "SYSTEM"} {
+		sum := aProblem("zh")
+		sum.Kind, sum.Status = kind, "ok"
+		hook := "https://oapi.dingtalk.com/robot/send?access_token=" + "x"
+		if d = send("dingtalk", hook, "all", sum); d["at"] != nil {
+			t.Errorf("a %s recovery summary mentions: %v", kind, d["at"])
+		}
+	}
 	d = send("wecom", "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=k", "all", aProblem("zh"))
 	if l, _ := d["text"].(map[string]any)["mentioned_mobile_list"].([]any); len(l) != 1 || l[0] != "@all" {
 		t.Errorf("wecom all: %v", d["text"])

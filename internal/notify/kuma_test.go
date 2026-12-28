@@ -161,6 +161,12 @@ func TestKumaDataShape(t *testing.T) {
 	if mon["description"] != "the shop front" {
 		t.Fatalf("description: %v", mon["description"])
 	}
+	for _, kind := range []string{"DIGEST", "SYSTEM"} {
+		rd := kumaData(&Message{Kind: kind, Status: "ok", Monitor: "web", Title: "Web"}, "text")
+		if rd["heartbeatJSON"].(kumaObject)["status"] != 1 || rd["status"] != "✅ Up" {
+			t.Errorf("%s recovery heartbeat: %v %v", kind, rd["heartbeatJSON"], rd["status"])
+		}
+	}
 	if tz := d["heartbeatJSON"].(kumaObject)["timezone"]; tz == "Local" || tz == "" {
 		t.Fatalf("timezone: %v", tz)
 	}

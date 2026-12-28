@@ -38,7 +38,7 @@ func messageData(m *Message, o map[string]string) map[string]any {
 		obsText = ObservationText(m.Lang, m.Observations, m.Site)
 	}
 	d := map[string]any{
-		"Title": title, "Body": body, "Text": strings.TrimRight(title+"\n"+body, "\n"), "Kind": m.Kind, "Priority": m.Priority,
+		"Title": title, "Body": body, "Text": strings.TrimRight(title+"\n"+body, "\n"), "Kind": m.Kind, "Priority": m.Priority, "IsRecovery": isRecovery(m),
 		"Monitor": m.Monitor, "Name": m.Title, "Type": m.Type, "Target": m.Target, "Depth": m.Depth,
 		"Status": m.Status, "Reason": m.Reason, "Detail": sanitize(m.Detail, detailCap),
 		"Count": m.Count, "Max": m.Max, "IncidentID": m.IncidentID, "GlobalIncidentID": m.GlobalIncidentID, "Duration": m.Duration, "DetailURL": m.DetailURL,

@@ -414,8 +414,12 @@ func (e *Engine) takeUnsent(since time.Time) string {
 // digest queues one summary notice standing for the notices q; chain
 // replaces the policy's channels (all of them notified) when set.
 func (e *Engine) digest(pol string, chain []string, title, status, body string, q []*Intent, now time.Time) {
+	prio := "high"
+	if status == StatusOK {
+		prio = "low"
+	}
 	d := &Intent{Kind: "DIGEST", Policy: pol, CreatedAt: now, DueAt: now, Chain: chain, Covers: failuresIn(q),
-		Message: notify.Message{Kind: "DIGEST", Priority: "high", Status: status, Title: title, Body: body, Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang}}
+		Message: notify.Message{Kind: "DIGEST", Priority: prio, Status: status, Title: title, Body: body, Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang}}
 	e.enqueue(d)
 }
 

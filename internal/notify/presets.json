@@ -25,8 +25,8 @@
     "content_type": "text",
     "headers": {
       "Title": "{{.Title}}",
-      "Priority": "{{if eq .Priority \"low\"}}default{{else if eq .Kind \"RECOVERY\"}}default{{else}}high{{end}}",
-      "Tags": "{{if eq .Kind \"RECOVERY\"}}white_check_mark{{else}}rotating_light{{end}}",
+      "Priority": "{{if eq .Priority \"low\"}}default{{else if .IsRecovery}}default{{else}}high{{end}}",
+      "Tags": "{{if .IsRecovery}}white_check_mark{{else}}rotating_light{{end}}",
       "Authorization": "{{if .token}}Bearer {{.token}}{{end}}"
     },
     "body": "{{if .Monitor}}{{.Monitor}}\n{{end}}{{.Body}}",
@@ -57,7 +57,7 @@
     "method": "POST",
     "url": "{{.server}}/message?token={{urlquery .token}}",
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"priority\":{{if or (eq .Priority \"low\") (eq .Kind \"RECOVERY\")}}4{{else}}8{{end}}}",
+    "body": "{\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"priority\":{{if or (eq .Priority \"low\") .IsRecovery}}4{{else}}8{{end}}}",
     "limits": {
       "title": 1000,
       "body": 16000
@@ -116,7 +116,7 @@
     "method": "POST",
     "url": "https://api.pushover.net/1/messages.json",
     "content_type": "json",
-    "body": "{\"token\":\"{{.token}}\",\"user\":\"{{index . \"user-key\"}}\",\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"priority\":{{if or (eq .Priority \"low\") (eq .Kind \"RECOVERY\")}}0{{else}}1{{end}}}",
+    "body": "{\"token\":\"{{.token}}\",\"user\":\"{{index . \"user-key\"}}\",\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"priority\":{{if or (eq .Priority \"low\") .IsRecovery}}0{{else}}1{{end}}}",
     "success": {
       "field": "status",
       "equals": "1"
@@ -280,7 +280,7 @@
     "method": "POST",
     "url": "https://events.{{if eq .region \"eu\"}}eu.{{end}}pagerduty.com/v2/enqueue",
     "content_type": "json",
-    "body": "{\"routing_key\":\"{{index . \"routing-key\"}}\",\"event_action\":\"{{if eq .Kind \"RECOVERY\"}}resolve{{else}}trigger{{end}}\",\"dedup_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"payload\":{\"summary\":\"{{.Title}}\",\"source\":\"{{if .Instance}}{{.Instance}}{{else}}unagikuma{{end}}\",\"severity\":\"{{if eq .Priority \"low\"}}warning{{else}}critical{{end}}\",\"custom_details\":{\"body\":\"{{.Body}}\"}}}",
+    "body": "{\"routing_key\":\"{{index . \"routing-key\"}}\",\"event_action\":\"{{if .IsRecovery}}resolve{{else}}trigger{{end}}\",\"dedup_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"payload\":{\"summary\":\"{{.Title}}\",\"source\":\"{{if .Instance}}{{.Instance}}{{else}}unagikuma{{end}}\",\"severity\":\"{{if eq .Priority \"low\"}}warning{{else}}critical{{end}}\",\"custom_details\":{\"body\":\"{{.Body}}\"}}}",
     "limits": {
       "title": 1024,
       "body": 100000
@@ -416,7 +416,7 @@
       "DD-API-KEY": "{{index . \"api-key\"}}"
     },
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"text\":\"{{.Body}}\",\"alert_type\":\"{{if eq .Kind \"RECOVERY\"}}success{{else if eq .Priority \"low\"}}warning{{else}}error{{end}}\",\"aggregation_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"source_type_name\":\"unagikuma\"{{if .Monitor}},\"tags\":[\"monitor:{{.Monitor}}\"]{{end}}}",
+    "body": "{\"title\":\"{{.Title}}\",\"text\":\"{{.Body}}\",\"alert_type\":\"{{if .IsRecovery}}success{{else if eq .Priority \"low\"}}warning{{else}}error{{end}}\",\"aggregation_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"source_type_name\":\"unagikuma\"{{if .Monitor}},\"tags\":[\"monitor:{{.Monitor}}\"]{{end}}}",
     "success": {
       "field": "status",
       "equals": "ok"
@@ -453,7 +453,7 @@
     "method": "POST",
     "url": "{{.server}}/notify/{{pathescape .key}}",
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"body\":\"{{.Body}}\",\"type\":\"{{if eq .Kind \"RECOVERY\"}}success{{else if eq .Priority \"low\"}}warning{{else}}failure{{end}}\"{{if .tag}},\"tag\":\"{{.tag}}\"{{end}}}",
+    "body": "{\"title\":\"{{.Title}}\",\"body\":\"{{.Body}}\",\"type\":\"{{if .IsRecovery}}success{{else if eq .Priority \"low\"}}warning{{else}}failure{{end}}\"{{if .tag}},\"tag\":\"{{.tag}}\"{{end}}}",
     "group": "push",
     "docs": "https://github.com/caronc/apprise-api",
     "success": {
@@ -1055,7 +1055,7 @@
     "method": "POST",
     "url": "https://push.techulus.com/api/v1/notify/{{pathescape (index . \"api-key\")}}",
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"body\":\"{{.Body}}\",\"timeSensitive\":{{if or (eq .Priority \"low\") (eq .Kind \"RECOVERY\")}}false{{else}}true{{end}}}",
+    "body": "{\"title\":\"{{.Title}}\",\"body\":\"{{.Body}}\",\"timeSensitive\":{{if or (eq .Priority \"low\") .IsRecovery}}false{{else}}true{{end}}}",
     "group": "push",
     "docs": "https://docs.push.techulus.com/api-documentation"
   },
@@ -1104,7 +1104,7 @@
       "x-api-key": "{{index . \"api-key\"}}"
     },
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"code\":{{if eq .Kind \"RECOVERY\"}}0{{else}}1{{end}}}",
+    "body": "{\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"code\":{{if .IsRecovery}}0{{else}}1{{end}}}",
     "limits": {
       "title": 255,
       "body": 2048
@@ -1139,7 +1139,7 @@
       "Authorization": "Key {{index . \"api-key\"}}"
     },
     "content_type": "json",
-    "body": "{\"environment\":\"{{.environment}}\",\"resource\":\"{{if .Instance}}{{.Instance}}{{else}}unagikuma{{end}}\",\"event\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"severity\":\"{{if eq .Kind \"RECOVERY\"}}normal{{else if eq .Priority \"low\"}}warning{{else}}critical{{end}}\",\"service\":[\"unagikuma\"],\"text\":\"{{.Text}}\",\"origin\":\"unagikuma\"}",
+    "body": "{\"environment\":\"{{.environment}}\",\"resource\":\"{{if .Instance}}{{.Instance}}{{else}}unagikuma{{end}}\",\"event\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"severity\":\"{{if .IsRecovery}}normal{{else if eq .Priority \"low\"}}warning{{else}}critical{{end}}\",\"service\":[\"unagikuma\"],\"text\":\"{{.Text}}\",\"origin\":\"unagikuma\"}",
     "group": "incident",
     "docs": "https://docs.alerta.io/api/reference.html"
   },
@@ -1156,7 +1156,7 @@
     "method": "POST",
     "url": "{{.url}}",
     "content_type": "json",
-    "body": "{\"summary\":\"{{.Text}}\",\"status\":\"{{if eq .Kind \"RECOVERY\"}}close{{else}}open{{end}}\",\"event_type\":\"{{if eq .Kind \"RECOVERY\"}}INFO{{else}}ERROR{{end}}\",\"event_id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\"}",
+    "body": "{\"summary\":\"{{.Text}}\",\"status\":\"{{if .IsRecovery}}close{{else}}open{{end}}\",\"event_type\":\"{{if .IsRecovery}}INFO{{else}}ERROR{{end}}\",\"event_id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\"}",
     "group": "incident",
     "accepts_any": true
   },
@@ -1180,7 +1180,7 @@
     "method": "POST",
     "url": "{{.server}}/api/v2/generic/incoming?token={{urlquery .token}}",
     "content_type": "form",
-    "body": "summary={{urlquery .Title}}&details={{urlquery .Body}}&dedup=unagikuma-{{if .GlobalIncidentID}}{{urlquery .GlobalIncidentID}}{{else}}{{urlquery .DeliveryID}}{{end}}{{if eq .Kind \"RECOVERY\"}}&action=close{{end}}",
+    "body": "summary={{urlquery .Title}}&details={{urlquery .Body}}&dedup=unagikuma-{{if .GlobalIncidentID}}{{urlquery .GlobalIncidentID}}{{else}}{{urlquery .DeliveryID}}{{end}}{{if .IsRecovery}}&action=close{{end}}",
     "limits": {
       "title": 1000,
       "body_bytes": 6000
@@ -1202,7 +1202,7 @@
     "method": "POST",
     "url": "{{.url}}",
     "content_type": "json",
-    "body": "{\"alert_uid\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"state\":\"{{if eq .Kind \"RECOVERY\"}}ok{{else}}alerting{{end}}\"}",
+    "body": "{\"alert_uid\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"state\":\"{{if .IsRecovery}}ok{{else}}alerting{{end}}\"}",
     "group": "incident",
     "docs": "https://grafana.com/docs/oncall/latest/"
   },
@@ -1220,7 +1220,7 @@
     "method": "POST",
     "url": "{{.url}}",
     "content_type": "json",
-    "body": "{\"event_type\":\"{{if eq .Kind \"RECOVERY\"}}resolve{{else}}create{{end}}\",\"id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"urgency\":\"{{if eq .Priority \"low\"}}medium{{else}}high{{end}}\"}",
+    "body": "{\"event_type\":\"{{if .IsRecovery}}resolve{{else}}create{{end}}\",\"id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"urgency\":\"{{if eq .Priority \"low\"}}medium{{else}}high{{end}}\"}",
     "group": "incident",
     "docs": "https://pagertree.com/docs/integration-guides/webhook"
   },
@@ -1238,7 +1238,7 @@
     "method": "POST",
     "url": "{{.url}}",
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"X-S4-SourceSystem\":\"unagikuma\",\"X-S4-ExternalID\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"X-S4-Status\":\"{{if eq .Kind \"RECOVERY\"}}resolved{{else}}new{{end}}\"}",
+    "body": "{\"title\":\"{{.Title}}\",\"message\":\"{{.Body}}\",\"X-S4-SourceSystem\":\"unagikuma\",\"X-S4-ExternalID\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"X-S4-Status\":\"{{if .IsRecovery}}resolved{{else}}new{{end}}\"}",
     "group": "incident",
     "docs": "https://docs.signl4.com/integrations/webhook/"
   },
@@ -1262,7 +1262,7 @@
     "method": "POST",
     "url": "{{.url}}/{{pathescape (index . \"routing-key\")}}",
     "content_type": "json",
-    "body": "{\"message_type\":\"{{if eq .Kind \"RECOVERY\"}}RECOVERY{{else if eq .Priority \"low\"}}WARNING{{else}}CRITICAL{{end}}\",\"entity_id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"entity_display_name\":\"{{.Title}}\",\"state_message\":\"{{.Body}}\",\"monitoring_tool\":\"unagikuma\"}",
+    "body": "{\"message_type\":\"{{if .IsRecovery}}RECOVERY{{else if eq .Priority \"low\"}}WARNING{{else}}CRITICAL{{end}}\",\"entity_id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"entity_display_name\":\"{{.Title}}\",\"state_message\":\"{{.Body}}\",\"monitoring_tool\":\"unagikuma\"}",
     "group": "incident",
     "success": {
       "field": "result",
@@ -1285,7 +1285,7 @@
     "method": "POST",
     "url": "{{.url}}",
     "content_type": "json",
-    "body": "{\"message\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"event_id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"status\":\"{{if eq .Kind \"RECOVERY\"}}resolve{{else}}trigger{{end}}\",\"source\":\"unagikuma\"}",
+    "body": "{\"message\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"event_id\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"status\":\"{{if .IsRecovery}}resolve{{else}}trigger{{end}}\",\"source\":\"unagikuma\"}",
     "limits": {
       "title": 1000,
       "body_bytes": 20000
@@ -1306,7 +1306,7 @@
     "method": "POST",
     "url": "https://api.flashcat.cloud/event/push/alert/standard?integration_key={{urlquery .key}}",
     "content_type": "json",
-    "body": "{\"title_rule\":\"{{.Title}}\",\"event_status\":\"{{if eq .Kind \"RECOVERY\"}}Ok{{else if eq .Priority \"low\"}}Warning{{else}}Critical{{end}}\",\"alert_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"description\":\"{{.Body}}\"}",
+    "body": "{\"title_rule\":\"{{.Title}}\",\"event_status\":\"{{if .IsRecovery}}Ok{{else if eq .Priority \"low\"}}Warning{{else}}Critical{{end}}\",\"alert_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"description\":\"{{.Body}}\"}",
     "limits": {
       "title": 512,
       "body": 2048
@@ -1331,7 +1331,7 @@
       }
     ],
     "method": "POST",
-    "url": "https://api.heyoncall.com/triggers/{{pathescape .key}}/{{if eq .Kind \"RECOVERY\"}}resolve{{else}}alert{{end}}",
+    "url": "https://api.heyoncall.com/triggers/{{pathescape .key}}/{{if .IsRecovery}}resolve{{else}}alert{{end}}",
     "headers": {
       "Authorization": "Bearer {{index . \"api-key\"}}"
     },
@@ -1357,7 +1357,7 @@
     "method": "POST",
     "url": "https://api.ilert.com/api/events",
     "content_type": "json",
-    "body": "{\"apiKey\":\"{{index . \"api-key\"}}\",\"eventType\":\"{{if eq .Kind \"RECOVERY\"}}RESOLVE{{else}}ALERT{{end}}\",\"summary\":\"{{.Title}}\",\"details\":\"{{.Body}}\",\"alertKey\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\"}",
+    "body": "{\"apiKey\":\"{{index . \"api-key\"}}\",\"eventType\":\"{{if .IsRecovery}}RESOLVE{{else}}ALERT{{end}}\",\"summary\":\"{{.Title}}\",\"details\":\"{{.Body}}\",\"alertKey\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\"}",
     "limits": {
       "title": 255
     },
@@ -1386,7 +1386,7 @@
       "Authorization": "Bearer {{.token}}"
     },
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"deduplication_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"status\":\"{{if eq .Kind \"RECOVERY\"}}resolved{{else}}firing{{end}}\"}",
+    "body": "{\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"deduplication_key\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"status\":\"{{if .IsRecovery}}resolved{{else}}firing{{end}}\"}",
     "group": "incident",
     "docs": "https://docs.incident.io/api-reference/alert-events-v2/create"
   },
@@ -2472,7 +2472,7 @@
       "Accept": "application/vnd.tosslab.jandi-v2+json"
     },
     "content_type": "json",
-    "body": "{\"body\":\"{{.Title}}\",\"connectColor\":\"{{if eq .Kind \"RECOVERY\"}}#2EB886{{else}}#E01E5A{{end}}\",\"connectInfo\":[{\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\"}]}",
+    "body": "{\"body\":\"{{.Title}}\",\"connectColor\":\"{{if .IsRecovery}}#2EB886{{else}}#E01E5A{{end}}\",\"connectInfo\":[{\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\"}]}",
     "limits": {
       "title": 300,
       "body": 4000
@@ -2577,7 +2577,7 @@
       "Authorization": "Bearer {{.token}}"
     },
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"fingerprint\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"monitoring_tool\":\"unagikuma\",\"severity\":\"{{if eq .Priority \"low\"}}medium{{else}}critical{{end}}\"{{if eq .Kind \"RECOVERY\"}},\"end_time\":\"{{rfc3339 .Time}}\"{{end}}}",
+    "body": "{\"title\":\"{{.Title}}\",\"description\":\"{{.Body}}\",\"fingerprint\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"monitoring_tool\":\"unagikuma\",\"severity\":\"{{if eq .Priority \"low\"}}medium{{else}}critical{{end}}\"{{if .IsRecovery}},\"end_time\":\"{{rfc3339 .Time}}\"{{end}}}",
     "limits": {
       "title": 200,
       "body": 1000
@@ -2936,7 +2936,7 @@
     "method": "POST",
     "url": "https://push.getnotifyapp.com/notify-json/{{pathescape .key}}?token={{urlquery .token}}",
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"text\":\"{{.Body}}\",\"timeSensitive\":{{if eq .Kind \"RECOVERY\"}}false{{else}}true{{end}}}",
+    "body": "{\"title\":\"{{.Title}}\",\"text\":\"{{.Body}}\",\"timeSensitive\":{{if .IsRecovery}}false{{else}}true{{end}}}",
     "group": "push",
     "docs": "https://getnotifyapp.com/"
   },
@@ -2959,7 +2959,7 @@
     "method": "POST",
     "url": "https://api.signalgrid.co/v1/push",
     "content_type": "form",
-    "body": "client_key={{urlquery .key}}&channel={{urlquery .channel}}&title={{urlquery .Title}}&body={{urlquery .Body}}&type={{if eq .Kind \"RECOVERY\"}}SUCCESS{{else if eq .Priority \"low\"}}WARN{{else}}CRIT{{end}}&critical=false",
+    "body": "client_key={{urlquery .key}}&channel={{urlquery .channel}}&title={{urlquery .Title}}&body={{urlquery .Body}}&type={{if .IsRecovery}}SUCCESS{{else if eq .Priority \"low\"}}WARN{{else}}CRIT{{end}}&critical=false",
     "group": "push",
     "success": {
       "field": "code",
@@ -2992,7 +2992,7 @@
       "Authorization": "{{if .username}}Basic {{b64 (print .username \":\" .password)}}{{end}}"
     },
     "content_type": "json",
-    "body": "{\"title\":\"{{.Title}}\",\"status\":\"{{if eq .Kind \"RECOVERY\"}}UP{{else}}DOWN{{end}}\",\"monitor\":\"{{.Name}}\",\"message\":\"{{.Body}}\",\"timestamp\":\"{{rfc3339 .Time}}\"}",
+    "body": "{\"title\":\"{{.Title}}\",\"status\":\"{{if .IsRecovery}}UP{{else}}DOWN{{end}}\",\"monitor\":\"{{.Name}}\",\"message\":\"{{.Body}}\",\"timestamp\":\"{{rfc3339 .Time}}\"}",
     "group": "incident",
     "docs": "https://www.usehalo.com/guides/2338"
   },
@@ -3009,7 +3009,7 @@
     "method": "POST",
     "url": "{{.url}}",
     "content_type": "json",
-    "body": "{\"source\":\"unagikuma\",\"status\":\"{{if eq .Kind \"RECOVERY\"}}up{{else}}down{{end}}\",\"monitor\":\"{{.Name}}\",\"msg\":\"{{.Text}}\"}",
+    "body": "{\"source\":\"unagikuma\",\"status\":\"{{if .IsRecovery}}up{{else}}down{{end}}\",\"monitor\":\"{{.Name}}\",\"msg\":\"{{.Text}}\"}",
     "group": "incident",
     "docs": "https://flowtriq.com/docs"
   },
@@ -3513,12 +3513,12 @@
       }
     ],
     "method": "POST",
-    "url": "https://api.atlassian.com/jsm/ops/integration/v2/alerts{{if eq .Kind \"RECOVERY\"}}/unagikuma-{{.GlobalIncidentID}}/close?identifierType=alias{{end}}",
+    "url": "https://api.atlassian.com/jsm/ops/integration/v2/alerts{{if .IsRecovery}}/unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}/close?identifierType=alias{{end}}",
     "content_type": "json",
     "headers": {
       "Authorization": "GenieKey {{index . \"api-key\"}}"
     },
-    "body": "{{if eq .Kind \"RECOVERY\"}}{\"note\":\"{{.Title}}\",\"source\":\"unagikuma\"}{{else}}{\"message\":\"{{trunc 130 .Title}}\",\"alias\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"description\":\"{{.Body}}\",\"source\":\"unagikuma\",\"priority\":\"{{if eq .Priority \"low\"}}P3{{else}}P1{{end}}\"}{{end}}",
+    "body": "{{if .IsRecovery}}{\"note\":\"{{.Title}}\",\"source\":\"unagikuma\"}{{else}}{\"message\":\"{{trunc 130 .Title}}\",\"alias\":\"unagikuma-{{if .GlobalIncidentID}}{{.GlobalIncidentID}}{{else}}{{.DeliveryID}}{{end}}\",\"description\":\"{{.Body}}\",\"source\":\"unagikuma\",\"priority\":\"{{if eq .Priority \"low\"}}P3{{else}}P1{{end}}\"}{{end}}",
     "limits": {
       "body": 15000
     },

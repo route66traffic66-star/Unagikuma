@@ -427,6 +427,7 @@ ops-im IN CHANNEL feishu url=${secret:feishu_ops} at=all template="{{.Icon}} {{.
 |------|------------|
 | `{{.Name}}`, `{{.Monitor}}` | the monitor's title and its name in the file |
 | `{{.Kind}}`, `{{.KindText}}` | `PROBLEM`, `REPEAT`, `REOPEN`, `ESCALATE`, `RECOVERY`; and in words |
+| `{{.IsRecovery}}` | `true` when the message says a problem is over: a recovery, or a summary whose status is `ok` |
 | `{{.Status}}`, `{{.StatusText}}` | `critical`, `degraded`, `ok`…; and in words |
 | `{{.Reason}}`, `{{.ReasonText}}`, `{{.Detail}}` | why it fails: the code, in words, and what the check saw |
 | `{{.Type}}`, `{{.Target}}`, `{{.Depth}}` | the check |

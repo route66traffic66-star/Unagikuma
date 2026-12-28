@@ -1495,19 +1495,42 @@ func (c *nagiosCheck) unwantedPattern() bool {
 const maxUnwanted = 6
 
 // plainChoices are the texts of a pattern that is a choice between plain
-// texts ("fatal|out of memory"), nil for any other pattern.
+// texts ("fatal|out of memory" or "(fatal|out of memory)"), nil for any
+// other pattern.
 func plainChoices(pattern string) []string {
+	re, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return nil
+	}
 	var out []string
-	for _, p := range strings.Split(pattern, "|") {
-		re, err := syntax.Parse(p, syntax.Perl)
-		if err != nil || re.Op != syntax.OpLiteral || re.Flags&syntax.FoldCase != 0 {
-			return nil
+	var walk func(*syntax.Regexp) bool
+	walk = func(r *syntax.Regexp) bool {
+		switch r.Op {
+		case syntax.OpCapture:
+			return len(r.Sub) == 1 && walk(r.Sub[0])
+		case syntax.OpAlternate:
+			for _, sub := range r.Sub {
+				if !walk(sub) {
+					return false
+				}
+			}
+			return len(r.Sub) > 0
+		case syntax.OpLiteral:
+			if r.Flags&syntax.FoldCase != 0 {
+				return false
+			}
+			text := string(r.Rune)
+			if text == "" || text != strings.TrimSpace(text) || strings.ContainsFunc(text, unicode.IsControl) {
+				return false // an assertion would lose the space around it
+			}
+			out = append(out, text)
+			return true
+		default:
+			return false
 		}
-		text := string(re.Rune)
-		if text != strings.TrimSpace(text) || strings.ContainsFunc(text, unicode.IsControl) {
-			return nil // an assertion would lose the space around it
-		}
-		out = append(out, text)
+	}
+	if !walk(re) || len(out) == 0 {
+		return nil
 	}
 	return out
 }

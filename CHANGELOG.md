@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.10.3 — 2026-12-28
+
+**Fixed**
+- A summary of recoveries only is no longer a high-priority alarm: it is low priority, presets that open incidents resolve instead of triggering a new one, and `at=all` no longer mentions everyone for it or for a system recovery. Kuma-style template data reports such a summary as up, not down.
+- Import: a Nagios absent-text pattern written as a group, `(fatal|out of memory)`, is carried as the two texts. Patterns that cannot be carried plainly are still refused.
+- Templates gain `{{.IsRecovery}}`: true when the message says a problem is over.
+
 ## v3.10.2 — 2026-12-28
 
 Fixes of what a full test of v3.10.1 found.

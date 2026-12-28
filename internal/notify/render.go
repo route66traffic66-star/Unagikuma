@@ -75,14 +75,20 @@ func render(m *Message) (title, body string) {
 	return renderMonitor(m, kindIcon(m), head)
 }
 
+// isRecovery reports whether m tells that a problem is over: a single
+// RECOVERY, or a SYSTEM/DIGEST summary whose status is ok.
+func isRecovery(m *Message) bool {
+	return m.Kind == "RECOVERY" || ((m.Kind == "SYSTEM" || m.Kind == "DIGEST") && m.Status == "ok")
+}
+
 // kindIcon is the mark at the start of a title.
 func kindIcon(m *Message) string {
 	icon := kindIcons[m.Kind]
-	if m.Priority == "low" && m.Kind != "RECOVERY" {
-		icon = "🟡"
+	if isRecovery(m) {
+		return kindIcons["RECOVERY"]
 	}
-	if (m.Kind == "SYSTEM" || m.Kind == "DIGEST") && m.Status == "ok" {
-		icon = kindIcons["RECOVERY"] // a system problem that is over, a summary of recoveries only
+	if m.Priority == "low" {
+		icon = "🟡"
 	}
 	return icon
 }

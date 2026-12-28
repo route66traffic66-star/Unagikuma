@@ -112,7 +112,7 @@ func kumaData(m *Message, text string) map[string]any {
 		typ = "port"
 	}
 	status, word := 0, "🔴 Down"
-	if m.Kind == "RECOVERY" {
+	if isRecovery(m) {
 		status, word = 1, "✅ Up"
 	}
 	at := m.Time
