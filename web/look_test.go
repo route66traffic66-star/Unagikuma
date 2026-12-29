@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -75,12 +76,14 @@ func TestFailingFirstAndCachedLookPruned(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	abs := func(name string) string {
-		p, err := filepath.Abs(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
+	// Copy ui/ to a temp dir so package.json can mark the scripts as ESM
+	// without embedding it in the binary.
+	tmp := t.TempDir()
+	if err := os.CopyFS(tmp, os.DirFS("ui")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "package.json"), []byte(`{"type":"module"}`), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	script := `
 const store = () => { const m = new Map(); return {
@@ -94,7 +97,8 @@ const el = () => ({ dataset: {}, style: { setProperty() {}, removeProperty() {} 
 globalThis.document = { documentElement: el(), getElementById: () => null,
   createElement: el, head: { appendChild() {} }, querySelector: () => null };
 const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
-const url = (p) => new URL('file://' + p).href;
+const { pathToFileURL } = await import('node:url');
+const url = (p) => pathToFileURL(p).href;
 const mon = await import(url(process.argv[1]));
 const names = (rows) => mon.failingFirst(rows).map(r => r.name).join(',');
 const row = (name, status, obs) => ({ name, status, observations: obs });
@@ -170,7 +174,7 @@ assert(st.currentSkin() === '' && localStorage.getItem('unagikuma.skin') === '',
 console.log('ok');
 `
 	cmd := exec.Command(node, "--input-type=module", "-e", script,
-		abs("ui/js/views/monitors.js"), abs("ui/js/styles.js"))
+		filepath.Join(tmp, "js", "views", "monitors.js"), filepath.Join(tmp, "js", "styles.js"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
