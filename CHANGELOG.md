@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.10.8 — 2026-12-29
+
+**Fixed**
+- The console look test now runs on Windows paths with spaces or special characters, so the Windows CI job checks the same behaviour as other platforms.
+
 ## v3.10.7 — 2026-12-28
 
 **Fixed**
