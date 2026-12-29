@@ -4,7 +4,7 @@
 
 **Self-hosted monitoring in one file.** Run it on one machine. Add more machines later and it becomes a cluster. Same program, nothing to migrate.
 
-The name is a quiet nod to the tools that came before it: Nagios, which pioneered this kind of monitoring, and Uptime Kuma, which made it popular. It is for people who run their own websites and servers and want to know at once when something goes down, without a flood of alerts.
+The name combines u (uptime), nagi (Nagios), and kuma (Uptime Kuma). It is for people who run their own websites and servers and want to know at once when something goes down, without a flood of alerts.
 
 **English** · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
