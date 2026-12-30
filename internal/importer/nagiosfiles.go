@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -19,6 +20,9 @@ type NagiosFiles struct {
 	Files     []string          // the files read, in order
 	Resources map[string]string // $USERn$ macros from resource files
 	Missing   []string          // cfg_file=, cfg_dir= or resource_file= that were not found
+	// IntervalLength is the main file's interval_length=: how many seconds
+	// one unit of an interval is (0: not said, a minute).
+	IntervalLength float64
 	// Parts are the files one by one, so problems name the file and line.
 	Parts []NagiosPart
 }
@@ -170,6 +174,8 @@ func (r *nagReader) main(p string) error {
 		}
 		val = strings.TrimSpace(val)
 		switch strings.TrimSpace(key) {
+		case "interval_length":
+			r.out.IntervalLength = intervalLength(l)
 		case "cfg_file":
 			if f := locate(base, val, false); f != "" {
 				err = r.file(f)
@@ -194,6 +200,20 @@ func (r *nagReader) main(p string) error {
 		}
 	}
 	return nil
+}
+
+// intervalLength is the value of the last interval_length= line of a main
+// configuration file, 0 when there is none.
+func intervalLength(text string) float64 {
+	n := 0.0
+	for _, l := range strings.Split(text, "\n") {
+		if key, val, ok := strings.Cut(l, "="); ok && strings.TrimSpace(key) == "interval_length" {
+			if f, err := strconv.ParseFloat(strings.TrimSpace(val), 64); err == nil && f > 0 {
+				n = f
+			}
+		}
+	}
+	return n
 }
 
 // locate finds a path named in nagios.cfg: as written, relative to the

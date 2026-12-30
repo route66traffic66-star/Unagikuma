@@ -47,6 +47,9 @@ func NagiosUpload(data []byte, contentType string, existing *config.Config, o Op
 		if err != nil {
 			return nil, fmt.Errorf("cannot read %s", name)
 		}
+		if n := intervalLength(string(b)); n > 0 {
+			in.IntervalLength = n // nagios.cfg is among the files
+		}
 		in.Parts = append(in.Parts, NagiosPart{Path: name, Data: bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))})
 	}
 	if len(in.Parts) == 0 {

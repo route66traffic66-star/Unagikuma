@@ -3,7 +3,7 @@ old-web1 IN TCP 10.0.1.11:22
 
 ; ====================================================================
 ; Imported from Nagios (nagios.cfg) on 2026-10-30 09:00
-; 35 monitors, 4 notification channels, 1 contact group, 4
+; 36 monitors, 4 notification channels, 1 contact group, 4
 ; notification policies, 2 time periods
 ; Names were made from the original names; title= keeps the original.
 ; Every imported monitor starts paused (disabled=yes): resume it to start checking.
@@ -30,12 +30,12 @@ notify-nagiosadmin-oncall IN POLICY chain=nagiosadmin,oncall mode=all repeat=1h 
 
 ; --- Host core-rtr1 (Core router), 10.0.0.1, group network
 core-rtr1     5m IN PING 10.0.0.1 title="Core router" retry=1m attempts=3 device=core-rtr1 group=network disabled=yes policy=notify-bob
-core-rtr1-ntp 5m IN NTP  10.0.0.1 title="core-rtr1 / NTP" retry=1m attempts=4 device=core-rtr1 group=network parent=core-rtr1 disabled=yes policy=notify-nagiosadmin
+core-rtr1-ntp 5m IN NTP  10.0.0.1 title="core-rtr1 / NTP" max-offset=2m retry=1m attempts=4 device=core-rtr1 group=network parent=core-rtr1 disabled=yes policy=notify-nagiosadmin
 
 ; --- Host core-sw1 (Core switch 1), 10.0.0.2, group network
 core-sw1              5m IN PING 10.0.0.2 title="Core switch 1" retry=1m attempts=3 device=core-sw1 group=network parent=core-rtr1 disabled=yes policy=notify-bob
 core-sw1-passive-trap    IN PUSH title="core-sw1 / Passive trap" period=1h device=core-sw1 group=network disabled=yes policy=notify-nagiosadmin
-core-sw1-snmp-uptime  5m IN SNMP 10.0.0.2 title="core-sw1 / SNMP uptime" community=${secret:nagios_core_sw1_snmp_uptime_community} retry=1m attempts=4 device=core-sw1 group=network parent=core-sw1 disabled=yes policy=notify-nagiosadmin
+core-sw1-snmp-uptime  5m IN SNMP 10.0.0.2 title="core-sw1 / SNMP uptime" version=1 community=${secret:nagios_core_sw1_snmp_uptime_community} retry=1m attempts=4 device=core-sw1 group=network parent=core-sw1 disabled=yes policy=notify-nagiosadmin
 
 ; --- Host crlf-host, 10.0.9.9, group linux-servers
 crlf-host     5m IN PING 10.0.9.9 retry=1m attempts=3 device=crlf-host group=linux-servers disabled=yes policy=notify-nagiosadmin description="Production Linux"
@@ -56,7 +56,8 @@ db2-mysql 5m IN MYSQL 10.0.2.22:3306 title="db2 / MySQL" user=monitor password=$
 dmz-noaddr IN PING dmz-noaddr device=dmz-noaddr disabled=yes
 
 ; --- Host ghost-host
-ghost-host IN PING ghost-host device=ghost-host disabled=yes
+ghost-host           IN PING ghost-host device=ghost-host disabled=yes
+ghost-host-orphan 5m IN PING ghost-host title="ghost-host / Orphan" value=loss warn=">=10%" crit=">=50%" rtt=100ms echo-timeout=500ms retry=1m attempts=4 device=ghost-host parent=ghost-host disabled=yes policy=notify-nagiosadmin
 
 ; --- Host mail1 (Mail server), mail1.example.com, group linux-servers
 mail1                     5m IN TCP mail1.example.com:25 title="Mail server" retry=1m attempts=3 timeout=10s device=mail1 group=linux-servers disabled=yes policy=notify-nagiosadmin description="Production Linux"

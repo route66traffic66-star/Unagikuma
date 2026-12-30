@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Imported | 35 monitors, 4 notification channels, 1 contact group, 4 notification policies, 2 time periods |
+| Imported | 36 monitors, 4 notification channels, 1 contact group, 4 notification policies, 2 time periods |
 | Needs a look | 10 items (imported; see below) |
 | Not imported | 4 items (see below for what to do) |
-| Duplicates | 3 checks found twice (imported once) |
+| Duplicates | 2 checks found twice (imported once) |
 
 Added to `monitors.conf`.
 
@@ -31,6 +31,7 @@ Added to `monitors.conf`.
 | db2-mysql | MySQL | 10.0.2.22:3306 | db-servers |
 | dmz-noaddr \* | Ping | dmz-noaddr |  |
 | ghost-host \* | Ping | ghost-host |  |
+| ghost-host-orphan | Ping | ghost-host |  |
 | mail1 | TCP port | mail1.example.com:25 | linux-servers |
 | mail1-dns-resolve | DNS | 10.0.0.53 | linux-servers |
 | mail1-dns-system-resolver | DNS | mail1.example.com | linux-servers |
@@ -122,8 +123,6 @@ _* needs a look: see below._
    It checks the same thing as web1-https-shop, so it was imported once, as web1-https-shop.
 2. **mail1 / SMTP (TCP port) → mail1**  
    It checks the same thing as mail1, so it was imported once, as mail1.
-3. **ghost-host / Orphan (Ping) → ghost-host**  
-   It checks the same thing as ghost-host, so it was imported once, as ghost-host.
 
 ## Good to know
 
@@ -131,4 +130,5 @@ _* needs a look: see below._
 - Flap detection, freshness checks, performance data and acknowledgement settings have no direct equivalent and were not copied.
 - Past states and history stay in Nagios: history starts fresh here.
 - E-mail channels send through the local mail server (localhost:25) like Nagios usually does; change host= and from= under Alerting › Channels if needed.
+- Pings: a reply that takes longer than Nagios's critical round trip counts as lost here (echo-timeout=).
 - Every imported monitor starts paused, so nothing checks or alerts until you resume it.

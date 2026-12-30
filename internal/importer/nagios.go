@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -88,6 +90,10 @@ func nagiosInput(in *NagiosFiles, existing *config.Config, o Options, upload boo
 	}
 	res := &Result{Secrets: map[string]string{}, Area: o.Area, Source: "Nagios", File: o.File, When: o.now(), totalNow: o.TotalNow, totalLimit: o.TotalLimit, check: o.Check}
 	n.names, n.have, n.res, n.o, n.existing = newNamer(existing), existingChecks(existing), res, o, existing
+	n.unit = 60
+	if in.IntervalLength > 0 {
+		n.unit = in.IntervalLength
+	}
 	n.resources = in.Resources
 	if n.resources == nil {
 		n.resources = o.Resources
@@ -104,6 +110,9 @@ func nagiosInput(in *NagiosFiles, existing *config.Config, o Options, upload boo
 			Todo: "Copy the whole Nagios configuration directory, or pass the missing files as well."})
 	}
 	n.convert(o.Area)
+	if n.pingLimits {
+		res.Info = append(res.Info, "Pings: a reply that takes longer than Nagios's critical round trip counts as lost here (echo-timeout=).")
+	}
 	res.finish()
 	return res, nil
 }
@@ -201,6 +210,8 @@ type nagios struct {
 	plugins                             map[string]bool
 	userSecrets                         map[string]string
 	contactItem                         map[string]int
+	unit                                float64 // seconds in one unit of an interval (interval_length)
+	pingLimits                          bool    // a ping has a critical round trip (see ping)
 }
 
 func newNagios(objs []*nagObj) *nagios {
@@ -775,16 +786,12 @@ func (n *nagios) common(spec *config.RecordSpec, v, host map[string]string, disp
 			spec.Opts = append(spec.Opts, config.Opt{Key: k, Value: val})
 		}
 	}
-	unit := 60.0
-	if f, err := strconv.ParseFloat(v["interval_length"], 64); err == nil && f > 0 {
-		unit = f
-	}
 	minutes := func(k string) string {
 		f, err := strconv.ParseFloat(v[k], 64)
 		if err != nil || f <= 0 {
 			return ""
 		}
-		return humanDur(max(int(f*unit), 10))
+		return humanDur(max(int(f*n.unit), 10))
 	}
 	if iv := minutes("check_interval"); iv != "" {
 		spec.Interval = iv
@@ -797,7 +804,7 @@ func (n *nagios) common(spec *config.RecordSpec, v, host map[string]string, disp
 		add("retry", r)
 	}
 	if a, err := strconv.Atoi(v["max_check_attempts"]); err == nil && a > 0 {
-		add("attempts", strconv.Itoa(min(a, 100)))
+		add("attempts", strconv.Itoa(a))
 	}
 	if spec.Name != display {
 		add("title", truncate(n.res.clean(it, "title", display), 64))
@@ -993,7 +1000,7 @@ func (n *nagios) passiveSpec(v, host map[string]string, it *Item) *config.Record
 	if f, err := strconv.Atoi(v["freshness_threshold"]); err == nil && f > 0 {
 		period = f
 	} else if f, err := strconv.ParseFloat(v["check_interval"], 64); err == nil && f > 0 {
-		period = int(f * 60 * 2)
+		period = int(f * n.unit * 2)
 	}
 	period = max(period, 3600)
 	spec.Opts = append(spec.Opts, config.Opt{Key: "period", Value: humanDur(period)})
@@ -1277,6 +1284,7 @@ func (n *nagios) check(call string, host, svc map[string]string, it *Item) (typ,
 			port = p
 		}
 		c.timing()
+		c.notCarried("H hostname p port t timeout w warning c critical")
 		return "TCP", net.JoinHostPort(c.h, port), c.opts, ""
 	}
 	// Anything else runs the same plugin.
@@ -1294,6 +1302,21 @@ type nagiosCheck struct {
 	host, svc map[string]string
 	it        *Item
 	opts      []config.Opt
+}
+
+// pluginOptions are the letters each plugin reads in a way of its own: bare
+// ones that take no value there, and more that do.
+var pluginOptions = map[string]struct{ bare, valued string }{
+	"check_http":  {bare: "l N"},
+	"check_curl":  {bare: "l N"},
+	"check_tcp":   {bare: "A j"},
+	"check_udp":   {bare: "A j"},
+	"check_dns":   {bare: "A", valued: "q "},
+	"check_snmp":  {bare: "O", valued: "U L x X "},
+	"check_mysql": {bare: "l", valued: "g "},
+	"check_icmp":  {valued: "n i "},
+	"check_fping": {valued: "n i "},
+	"check_smtp":  {valued: "F U "},
 }
 
 func newNagiosCheck(n *nagios, line string, host, svc map[string]string, it *Item) *nagiosCheck {
@@ -1314,7 +1337,15 @@ func newNagiosCheck(n *nagios, line string, host, svc map[string]string, it *Ite
 	if c.addr == "" {
 		c.addr = host["host_name"]
 	}
-	const valued = " H I u p s e j w c t C a A k P l d D 4 6 r R T b f m M N o O "
+	valued := " H I u p s e j w c t C a A k P l d D r R T b f m M N o O "
+	// The same letter takes a value in one plugin and none in another; read
+	// wrongly, it swallows the option after it.
+	if x, ok := pluginOptions[c.plugin]; ok {
+		for _, k := range strings.Fields(x.bare) {
+			valued = strings.Replace(valued, " "+k+" ", " ", 1)
+		}
+		valued += x.valued
+	}
 	c.f = flags(c.args, valued+"hostname IPaddress url uri port string expect method warning critical timeout certificate expect-address query-address server database logname username user password community oid header regex ")
 	c.h = pick(c.f, "I", "IPaddress", "H", "hostname")
 	if c.h == "" {
@@ -1399,9 +1430,107 @@ func (c *nagiosCheck) notCarried(handled string) {
 	c.it.attention("These options of "+c.plugin+" are not carried over, so the monitor checks less than the Nagios check did: "+strings.Join(left, " ")+".", "Look at the monitor and add what is missing.")
 }
 
-func (c *nagiosCheck) ping() (string, string, string, bool) { return "PING", c.h, "", true }
+// ping carries -w and -c, each a round trip in milliseconds and a share of
+// lost packets ("100.0,20%"). The shares are limits on value=loss; the round
+// trips are rtt= (slower is degraded) and echo-timeout= (a reply that takes
+// longer counts as lost, as good as none).
+func (c *nagiosCheck) ping() (string, string, string, bool) {
+	count := pick(c.f, "p", "packets")
+	if c.plugin != "check_ping" {
+		count = pick(c.f, "n", "number")
+	}
+	if n, err := strconv.Atoi(count); err == nil && n >= 1 {
+		c.add("count", strconv.Itoa(min(n, 20)))
+	}
+	warnRTT, warnLoss, warnOK := pingLimit(pick(c.f, "w", "warning"))
+	critRTT, critLoss, critOK := pingLimit(pick(c.f, "c", "critical"))
+	if warnOK && critOK && warnLoss <= critLoss {
+		c.add("value", "loss")
+		if warnLoss < critLoss {
+			c.add("warn", ">="+strconv.FormatFloat(warnLoss, 'f', -1, 64)+"%")
+		}
+		c.add("crit", ">="+strconv.FormatFloat(critLoss, 'f', -1, 64)+"%")
+		if warnRTT >= 1 && warnRTT <= 60000 && warnRTT < critRTT {
+			c.add("rtt", msDur(warnRTT))
+		}
+		if critRTT >= 100 && critRTT <= 60000 {
+			c.add("echo-timeout", msDur(critRTT))
+			c.n.pingLimits = true
+		} else {
+			c.it.attention(fmt.Sprintf("Its critical round trip of %s is not checked here.", msDur(critRTT)), "Set value=rtt with crit= on a ping of its own if it matters.")
+		}
+		c.notCarried("H hostname w warning c critical p packets n number t timeout")
+	} else {
+		c.notCarried("H hostname p packets n number t timeout")
+	}
+	if v, err := strconv.ParseFloat(pick(c.f, "t", "timeout"), 64); err == nil && v > 0 {
+		c.timing()
+	}
+	return "PING", c.h, "", true
+}
 
-func (c *nagiosCheck) ntp() (string, string, string, bool) { return "NTP", c.h, "", true }
+// pingLimit reads a limit of the ping plugins: "100.0,20%", "200ms,40%".
+func pingLimit(s string) (ms, loss float64, ok bool) {
+	rtt, share, ok := strings.Cut(strings.TrimSpace(s), ",")
+	if !ok || !strings.HasSuffix(share, "%") {
+		return 0, 0, false
+	}
+	loss, err := strconv.ParseFloat(strings.TrimSuffix(share, "%"), 64)
+	if err != nil || loss < 0 || loss > 100 {
+		return 0, 0, false
+	}
+	unit := 1.0
+	switch {
+	case strings.HasSuffix(rtt, "ms"):
+		rtt = strings.TrimSuffix(rtt, "ms")
+	case strings.HasSuffix(rtt, "us"):
+		rtt, unit = strings.TrimSuffix(rtt, "us"), 0.001
+	case strings.HasSuffix(rtt, "s"):
+		rtt, unit = strings.TrimSuffix(rtt, "s"), 1000
+	}
+	ms, err = strconv.ParseFloat(rtt, 64)
+	return ms * unit, loss, err == nil && ms >= 0
+}
+
+// msDur writes milliseconds the short way: 500ms, 5s.
+func msDur(ms float64) string {
+	return shortDur(time.Duration(ms * float64(time.Millisecond)).Round(time.Millisecond))
+}
+
+// ntp carries the port, the critical offset and the critical stratum. The
+// plugins fail 120 seconds away from the server when no limit is given.
+func (c *nagiosCheck) ntp() (string, string, string, bool) {
+	handled := "H hostname c critical C scrit q quiet t timeout"
+	limit := 120.0
+	if v := pick(c.f, "c", "critical"); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f <= 0 {
+			handled = strings.Replace(handled, " c critical", "", 1)
+		} else {
+			limit = f
+		}
+	}
+	limit = min(max(limit, 0.001), 86400)
+	c.add("max-offset", msDur(limit*1000))
+	if n, err := strconv.Atoi(pick(c.f, "C", "scrit")); err == nil && n >= 1 && n <= 16 {
+		c.add("max-stratum", strconv.Itoa(max(n-1, 1))) // the plugin fails at it, not above
+	}
+	target := c.h
+	if c.plugin != "check_time" { // another protocol, with a port of its own
+		handled += " p port"
+		target = c.withPort("123")
+	}
+	c.notCarried(handled)
+	return "NTP", target, "", true
+}
+
+// withPort is the host with the port of -p when that is not the usual one.
+func (c *nagiosCheck) withPort(usual string) string {
+	if p := pick(c.f, "p", "port"); p != "" && p != usual {
+		return net.JoinHostPort(c.h, p)
+	}
+	return c.h
+}
 
 func (c *nagiosCheck) dummy() (string, string, string, bool) {
 	return "", "", "check_dummy always returns the same state; there is nothing to check.", true
@@ -1447,6 +1576,11 @@ func (c *nagiosCheck) http() (string, string, string, bool) {
 	} else {
 		c.add("keyword", v)
 	}
+	for _, k := range []string{"r", "regex", "ereg", "R", "eregi"} {
+		if v := f[k]; v != "" {
+			f[k] = wordEdges(v)
+		}
+	}
 	inverted := c.unwantedPattern()
 	if r, ok := pickPresent(f, "r", "regex", "ereg"); ok && r == "" && !inverted {
 		c.it.attention("The pattern it looks for (-r) is empty in Nagios, so no pattern is looked for in the reply.", "Set keyword-regex= on it to the pattern that matters.")
@@ -1454,7 +1588,11 @@ func (c *nagiosCheck) http() (string, string, string, bool) {
 		c.add("keyword-regex", r)
 	}
 	if e := pick(f, "e", "expect"); e != "" {
-		c.add("expect", strings.Join(nagiosStatusCodes(e), ","))
+		codes, unread := nagiosStatusCodes(e)
+		c.add("expect", strings.Join(codes, ","))
+		if len(unread) > 0 {
+			c.it.attention("The text it expects in the status line (-e) is not looked for here: "+strings.Join(unread, ", ")+".", "Set expect= on it to the status codes that are right.")
+		}
 	}
 	if m := pick(f, "j", "method"); m != "" && !strings.EqualFold(m, "GET") {
 		c.add("method", strings.ToUpper(m))
@@ -1484,6 +1622,25 @@ func (c *nagiosCheck) http() (string, string, string, bool) {
 	c.timing()
 	c.notCarried("H hostname I IPaddress u url uri p port S ssl s string r regex ereg invert-regex e expect j method P post C certificate a authorization k header f onredirect t timeout w warning c critical")
 	return "HTTP", nagiosURL(f, vhost), "", true
+}
+
+// wordEdges writes the word edges of the plugin's patterns, \< and \>, the
+// way they are written here: \b. Here \< is the character itself.
+func wordEdges(pattern string) string {
+	var b strings.Builder
+	for i := 0; i < len(pattern); i++ {
+		if pattern[i] == '\\' && i+1 < len(pattern) {
+			i++
+			if pattern[i] == '<' || pattern[i] == '>' {
+				b.WriteString(`\b`)
+			} else {
+				b.WriteString(pattern[i-1 : i+1])
+			}
+			continue
+		}
+		b.WriteByte(pattern[i])
+	}
+	return b.String()
 }
 
 // unwantedPattern carries -r or -R with --invert-regex, a pattern the page
@@ -1587,23 +1744,36 @@ func nagiosURL(f map[string]string, vhost string) string {
 	return scheme + "://" + hostport + uri
 }
 
-// nagiosStatusCodes reads check_http's -e ("HTTP/1.1 200,302") as codes.
-func nagiosStatusCodes(e string) []string {
-	var codes []string
+// nagiosStatusCodes reads check_http's -e as codes: any of its texts must
+// be in the status line, "HTTP/1.1 200,302" as well as "HTTP/1.1 2" for all
+// that begin with 2. unread are the texts that name no code.
+func nagiosStatusCodes(e string) (codes, unread []string) {
 	for _, x := range strings.Split(e, ",") {
-		c := strings.TrimSpace(x)
-		if after, ok := strings.CutPrefix(c, "HTTP/1.1 "); ok {
-			c = after
-		} else if after, ok := strings.CutPrefix(c, "HTTP/1.0 "); ok {
-			c = after
+		text := strings.TrimSpace(x)
+		if text == "" {
+			continue
 		}
-		if len(c) >= 3 && c[0] >= '1' && c[0] <= '5' {
-			if _, err := strconv.Atoi(c[:3]); err == nil {
-				codes = append(codes, c[:3])
+		c := text
+		for _, v := range []string{"HTTP/1.1", "HTTP/1.0", "HTTP/2.0", "HTTP/2", "HTTP/1.", "HTTP/"} {
+			if after, ok := strings.CutPrefix(c, v); ok {
+				c = strings.TrimSpace(after)
+				break
 			}
 		}
+		digits := c[:len(c)-len(strings.TrimLeft(c, "0123456789"))]
+		switch {
+		case c == "": // any answer
+			codes = append(codes, "100-599")
+		case digits == "" || digits[0] < '1' || digits[0] > '5' || len(digits) > 3:
+			unread = append(unread, "“"+text+"”")
+		case len(digits) == 3:
+			codes = append(codes, digits)
+		default:
+			pad := 3 - len(digits)
+			codes = append(codes, digits+"00"[:pad]+"-"+digits+"99"[:pad])
+		}
 	}
-	return codes
+	return codes, unread
 }
 
 func (c *nagiosCheck) dns() (string, string, string, bool) {
@@ -1624,6 +1794,25 @@ func (c *nagiosCheck) dns() (string, string, string, bool) {
 	if t := pick(c.f, "q", "querytype", "T", "record_type"); t != "" && !strings.EqualFold(t, "A") {
 		c.add("qtype", strings.ToUpper(t))
 	}
+	if _, ok := c.f["A"]; ok && c.plugin == "check_dns" {
+		c.add("aa", "yes")
+	}
+	handled := "H hostname s server l lookup a expect-address q querytype T record_type t timeout w warning c critical"
+	if c.plugin == "check_dig" {
+		if p := pick(c.f, "p", "port"); p != "" && p != "53" {
+			server = net.JoinHostPort(server, p)
+		}
+		handled += " p port"
+	} else {
+		handled += " A expect-authority"
+	}
+	for _, k := range []string{"t", "timeout", "w", "warning", "c", "critical"} {
+		if c.f[k] != "" {
+			c.timing()
+			break
+		}
+	}
+	c.notCarried(handled)
 	return "DNS", server, "", true
 }
 
@@ -1639,8 +1828,36 @@ func (c *nagiosCheck) snmp() (string, string, string, bool) {
 	if oid != "" && !strings.HasPrefix(oid, "sysUpTime") && !strings.HasPrefix(oid, ".1.3.6.1.2.1.1.3") && !strings.HasPrefix(oid, "1.3.6.1.2.1.1.3") {
 		return "", "", "", false
 	}
-	c.secret("community", "community", pick(c.f, "C", "community"))
-	return "SNMP", c.h, "", true
+	handled := "H hostname p port P protocol o oid t timeout e retries m miblist M mibdirs l label u units D delimiter O perf-oids"
+	switch v := pick(c.f, "P", "protocol"); v {
+	case "", "1": // the plugin asks with version 1 unless told otherwise
+		c.add("version", "1")
+	case "3":
+		handled += c.snmpUser()
+	}
+	if optMap(c.opts)["version"] != "3" {
+		c.secret("community", "community", pick(c.f, "C", "community"))
+		handled += " C community"
+	}
+	c.notCarried(handled)
+	return "SNMP", c.withPort("161"), "", true
+}
+
+// snmpUser carries the login of SNMP version 3 and returns the options that
+// it consists of.
+func (c *nagiosCheck) snmpUser() string {
+	c.add("version", "3")
+	c.add("user", pick(c.f, "U", "secname"))
+	level := strings.ToLower(pick(c.f, "L", "seclevel"))
+	if strings.HasPrefix(level, "auth") {
+		c.add("auth", cmp.Or(strings.ToLower(strings.ReplaceAll(pick(c.f, "a", "authproto"), "-", "")), "md5"))
+		c.secret("auth-pass", "auth_pass", pick(c.f, "A", "authpasswd"))
+	}
+	if level == "authpriv" {
+		c.add("priv", cmp.Or(strings.ToLower(pick(c.f, "x", "privproto")), "des"))
+		c.secret("priv-pass", "priv_pass", pick(c.f, "X", "privpasswd"))
+	}
+	return " U secname L seclevel a authproto A authpasswd x privproto X privpasswd"
 }
 
 func (c *nagiosCheck) mysql() (string, string, string, bool) {
@@ -1659,6 +1876,7 @@ func (c *nagiosCheck) database(typ, defPort, user string) (string, string, strin
 	c.add("user", user)
 	c.add("database", pick(c.f, "d", "database"))
 	c.secret("password", "password", pick(c.f, "p", "password"))
+	c.notCarried("H hostname P port u username user l logname d database p password t timeout")
 	return typ, net.JoinHostPort(c.h, port), "", true
 }
 
@@ -1695,7 +1913,7 @@ func (n *nagios) policy(v map[string]string, kind string, item int) string {
 		return ""
 	}
 	opts := []config.Opt{{Key: "chain", Value: strings.Join(chain, ",")}, {Key: "mode", Value: "all"}}
-	timing, repeat := nagiosTiming(v)
+	timing, repeat := nagiosTiming(v, n.unit)
 	opts = append(opts, timing...)
 	var key strings.Builder
 	for _, o := range opts {
@@ -1746,11 +1964,8 @@ func (n *nagios) contactChain(v map[string]string, kind string) []string {
 
 // nagiosTiming turns Nagios's notification timing into policy options;
 // repeat is "once", the repeat interval, or "".
-func nagiosTiming(v map[string]string) (opts []config.Opt, repeat string) {
-	unit := 60.0
-	if f, err := strconv.ParseFloat(v["interval_length"], 64); err == nil && f > 0 {
-		unit = f
-	}
+// unit is how many seconds one unit of Nagios's intervals is.
+func nagiosTiming(v map[string]string, unit float64) (opts []config.Opt, repeat string) {
 	if f, err := strconv.ParseFloat(v["notification_interval"], 64); err == nil {
 		if f == 0 {
 			opts = append(opts, config.Opt{Key: "max", Value: "1"})
