@@ -347,7 +347,7 @@ func (a *App) importSiteLocal(res *importer.Result, author string) error {
 	if err := f.AppendBlock(res.Render(f.EndArea())); err != nil {
 		return err
 	}
-	_, diags, err := a.setSiteLocal(string(f.Bytes()), author)
+	_, diags, err := a.setSiteLocal(string(f.Bytes()), author, nil)
 	if err != nil && len(diags) > 0 {
 		return &InvalidError{Diags: diags}
 	}

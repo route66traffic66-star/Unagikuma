@@ -914,6 +914,11 @@ func (s *Store) PushToken(monitor string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if m, err := s.MonitorByPushToken(plain); err == nil && m != monitor {
+		// A monitor that had this name before its rename still uses the
+		// address: this one gets another.
+		return s.RotatePushToken(monitor)
+	}
 	return plain, s.storePushToken(monitor, plain)
 }
 

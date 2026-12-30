@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 )
 
@@ -186,8 +187,13 @@ func (s *Store) SyncMonitors(defs []MonitorDef) error {
 		}
 		ids[d.Name] = id
 	}
-	for _, id := range active {
+	for name, id := range active {
 		if _, err := tx.Exec(`UPDATE monitors SET retired_at=? WHERE id=?`, now, id); err != nil {
+			return err
+		}
+		// What its push URL took (seq=, id=) goes with it: a monitor made
+		// again under the name starts from nothing.
+		if _, err := tx.Exec(`DELETE FROM settings WHERE key=?`, "push_seen:"+name); err != nil {
 			return err
 		}
 	}
@@ -224,6 +230,11 @@ func (s *Store) SyncMonitors(defs []MonitorDef) error {
 	}
 	s.ids.mu.Lock()
 	s.ids.byName = ids
+	for name := range ids {
+		// A new monitor under a name another one had before its rename:
+		// what is told about the name from now on is its own.
+		delete(s.ids.aliases, name)
+	}
 	s.ids.mu.Unlock()
 	return nil
 }
@@ -232,6 +243,13 @@ func (s *Store) SyncMonitors(defs []MonitorDef) error {
 // events, notification log, evidence and push token follow.
 func (s *Store) RenameMonitor(oldName, newName string) error {
 	s.batch.flushNow()
+	// The push address is worked out from the name: the one given out
+	// under the old name is kept as it is written (read before the
+	// transaction, which would wait for itself otherwise).
+	push, err := s.pushTokenOf(oldName)
+	if err != nil {
+		return err
+	}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
 	tx, err := s.core.Begin()
@@ -240,8 +258,16 @@ func (s *Store) RenameMonitor(oldName, newName string) error {
 	}
 	defer tx.Rollback()
 	now := ms(s.now())
+	var pushes int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM push_tokens WHERE monitor=?`, oldName).Scan(&pushes); err != nil {
+		return err
+	}
 	// A monitor already active under the new name is replaced.
 	if _, err := tx.Exec(`UPDATE monitors SET retired_at=? WHERE name=? AND retired_at IS NULL`, now, newName); err != nil {
+		return err
+	}
+	// The address of a deleted push monitor that had the new name.
+	if _, err := tx.Exec(`DELETE FROM push_tokens WHERE monitor=?`, newName); err != nil {
 		return err
 	}
 	for _, q := range []string{
@@ -257,13 +283,27 @@ func (s *Store) RenameMonitor(oldName, newName string) error {
 			return err
 		}
 	}
-	// The push URL stays the same.
-	for _, k := range []string{"push_plain:", "push_gen:"} {
+	// The push URL stays the same, and so does what it took.
+	for _, k := range []string{"push_plain:", "push_gen:", "push_seen:"} {
 		if _, err := tx.Exec(`DELETE FROM settings WHERE key=?`, k+newName); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE settings SET key=? WHERE key=?`, k+newName, k+oldName); err != nil {
 			return err
+		}
+	}
+	if pushes > 0 {
+		// A push monitor made later under the old name gets an address of
+		// its own: a number no rotation of this one has used.
+		var gen string
+		if err := tx.QueryRow(`SELECT value FROM settings WHERE key=?`, "push_gen:"+newName).Scan(&gen); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		n, _ := strconv.Atoi(gen)
+		for _, kv := range [][2]string{{"push_plain:" + newName, push}, {"push_gen:" + oldName, strconv.Itoa(n + 1)}} {
+			if _, err := tx.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, kv[0], kv[1]); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM monitor_state WHERE name=?`, newName); err != nil {

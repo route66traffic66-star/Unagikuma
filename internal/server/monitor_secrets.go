@@ -158,7 +158,7 @@ func (s *Server) tryRecord(spec config.RecordSpec, old string) error {
 		spec.Opts[i].Value = strings.ReplaceAll(o.Value, "\n", `\n`)
 	}
 	if old != "" && old != spec.Name {
-		if err := f.RenameRecord(old, spec.Name); err != nil {
+		if err := f.RenameMonitor(old, spec.Name); err != nil {
 			return err
 		}
 	}

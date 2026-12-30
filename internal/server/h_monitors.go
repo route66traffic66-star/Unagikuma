@@ -1087,7 +1087,7 @@ func (s *Server) monitorUpdate(w http.ResponseWriter, r *http.Request) (any, err
 		cur := s.app.Config()
 		if f, diags := config.Parse("monitors.conf", []byte(cur.Text)); !config.HasErrors(diags) {
 			if spec.Name != name {
-				_ = f.RenameRecord(name, spec.Name)
+				_ = f.RenameMonitor(name, spec.Name)
 			}
 			if err := f.UpsertRecord(spec); err == nil {
 				// Who may save it is judged before the script: an
@@ -1118,7 +1118,7 @@ func (s *Server) monitorUpdate(w http.ResponseWriter, r *http.Request) (any, err
 				return errPrecondition{s.etagOf(f, name)}
 			}
 			if spec.Name != name {
-				if err := f.RenameRecord(name, spec.Name); err != nil {
+				if err := f.RenameMonitor(name, spec.Name); err != nil {
 					return err
 				}
 			}

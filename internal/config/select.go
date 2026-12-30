@@ -121,6 +121,42 @@ func splitSelector(s string) []string {
 	return out
 }
 
+// renameInSelector puts newName where the name: terms of a selector have
+// oldName, and leaves the rest as written. A regular expression and a word
+// of free text name no one monitor: they stay.
+func renameInSelector(sel, oldName, newName string) string {
+	var out strings.Builder
+	quote := false
+	start := 0
+	term := func(end int) {
+		t := sel[start:end]
+		key, val, ok := strings.Cut(t, ":")
+		if ok && strings.EqualFold(strings.TrimPrefix(strings.ReplaceAll(key, `"`, ""), "-"), "name") &&
+			!strings.HasPrefix(strings.TrimLeft(val, `"`), "/") {
+			parts := strings.Split(val, ",")
+			for i, p := range parts {
+				if bare := strings.Trim(p, `"`); strings.EqualFold(bare, oldName) {
+					parts[i] = strings.Replace(p, bare, newName, 1)
+				}
+			}
+			t = key + ":" + strings.Join(parts, ",")
+		}
+		out.WriteString(t)
+	}
+	for i, r := range sel {
+		switch {
+		case r == '"':
+			quote = !quote
+		case (r == ' ' || r == '\t') && !quote:
+			term(i)
+			out.WriteRune(r)
+			start = i + 1
+		}
+	}
+	term(len(sel))
+	return out.String()
+}
+
 // String returns the selector as written.
 func (s *Selector) String() string { return s.src }
 

@@ -125,10 +125,11 @@ func withFileHeader(text string) string {
 // SetSiteLocal validates and saves the zone ("" removes it), then applies.
 // It returns the text as saved: a missing $FILE line is added.
 func (a *App) SetSiteLocal(text, author string) (string, []config.Diagnostic, error) {
-	return a.setSiteLocal(text, author)
+	return a.setSiteLocal(text, author, nil)
 }
 
-func (a *App) setSiteLocal(text, author string) (string, []config.Diagnostic, error) {
+// setSiteLocal is SetSiteLocal for an edit that renamed monitors (old → new; nil for none).
+func (a *App) setSiteLocal(text, author string, renames map[string]string) (string, []config.Diagnostic, error) {
 	if strings.TrimSpace(text) == "" {
 		text = ""
 	} else {
@@ -156,8 +157,29 @@ func (a *App) setSiteLocal(text, author string) (string, []config.Diagnostic, er
 		_ = a.store.SetSetting(siteLocalAppliedKey, text)
 	}
 	_ = a.store.Audit(store.AuditEntry{Actor: author, Action: "config.site_local", Target: "site-local"})
+	a.renameSiteLocal(renames)
 	a.Reapply()
 	return text, nil, nil
+}
+
+// renameSiteLocal carries the history, the push address and the pause of
+// renamed monitors of the zone over before it is applied, as
+// renameMonitors does for the shared configuration. A name the shared
+// configuration has is that monitor's.
+func (a *App) renameSiteLocal(renames map[string]string) {
+	shared := a.EffectiveConfig()
+	for o, n := range renames {
+		if o == n || shared.FindMonitor(o) != nil || shared.FindMonitor(n) != nil {
+			continue
+		}
+		if err := a.store.RenameMonitor(o, n); err != nil {
+			a.log.Error("rename monitor", "from", o, "to", n, "err", err)
+			continue
+		}
+		a.engine.RenameMonitor(o, n)
+		a.renameSitePause(o, n)
+		a.log.Info("monitor renamed", "from", o, "to", n)
+	}
 }
 
 // addSiteLocal adds the zone to what this node's engine runs. Names the
@@ -270,7 +292,7 @@ func (a *App) editSiteLocal(author string, change func(f *config.File) error) er
 	if err := change(f); err != nil {
 		return err
 	}
-	_, diags, err := a.setSiteLocal(string(f.Bytes()), author)
+	_, diags, err := a.setSiteLocal(string(f.Bytes()), author, f.Renamed)
 	if err != nil && len(diags) > 0 {
 		return &InvalidError{Diags: diags}
 	}
@@ -301,22 +323,24 @@ func (a *App) SiteLocalMonitor(name string) *config.Monitor {
 }
 
 // EditSiteLocalRecord upserts or deletes a site-local monitor record.
+// spec replaces the record named deleteName when both are given: a rename.
 func (a *App) EditSiteLocalRecord(author string, spec *config.RecordSpec, deleteName string) error {
-	err := a.editSiteLocal(author, func(f *config.File) error {
-		if deleteName != "" {
-			if err := f.DeleteRecord(deleteName); err != nil {
-				return err
-			}
-		}
-		if spec != nil {
-			return f.UpsertRecord(*spec)
-		}
+	return a.editSiteLocal(author, func(f *config.File) error { return changeSiteLocal(f, spec, deleteName) })
+}
+
+// changeSiteLocal is the edit EditSiteLocalRecord makes.
+func changeSiteLocal(f *config.File, spec *config.RecordSpec, deleteName string) error {
+	switch {
+	case spec == nil && deleteName == "":
 		return nil
-	})
-	if err == nil && spec != nil && deleteName != "" && a.renameSitePause(deleteName, spec.Name) {
-		a.reapply() // the edit applied before the overlay moved
+	case spec == nil:
+		return f.DeleteRecord(deleteName)
+	case deleteName != "" && deleteName != spec.Name:
+		if err := f.RenameMonitor(deleteName, spec.Name); err != nil {
+			return err
+		}
 	}
-	return err
+	return f.UpsertRecord(*spec)
 }
 
 // SiteLocalAfter is this site's own configuration as it would be with a
@@ -331,15 +355,8 @@ func (a *App) SiteLocalAfter(spec *config.RecordSpec, deleteName string) (*confi
 	if config.HasErrors(diags) {
 		return nil, errors.New("this site's own configuration has errors; fix it before changing it")
 	}
-	if deleteName != "" {
-		if err := f.DeleteRecord(deleteName); err != nil {
-			return nil, err
-		}
-	}
-	if spec != nil {
-		if err := f.UpsertRecord(*spec); err != nil {
-			return nil, err
-		}
+	if err := changeSiteLocal(f, spec, deleteName); err != nil {
+		return nil, err
 	}
 	_, next, diags := config.Load(a.siteLocalPath(), f.Bytes(), a.validators())
 	if config.HasErrors(diags) {

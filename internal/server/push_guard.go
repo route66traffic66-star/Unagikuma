@@ -105,6 +105,7 @@ func parsePushTime(v string) (time.Time, error) {
 type pushSeen struct {
 	mu     sync.Mutex
 	loaded bool
+	stored string            // the kept record this one was read from or written to
 	stale  bool              // the push URL was rotated: a new record replaces this one
 	dirty  bool              // the last write failed: the next event writes again
 	Seq    map[string]uint64 `json:"seq,omitempty"`
@@ -141,9 +142,15 @@ func (p *pushSeenSet) of(st *store.Store, monitor string) *pushSeen {
 			s.mu.Unlock()
 			continue
 		}
-		if !s.loaded {
-			if v, err := st.Setting(pushSeenKey(monitor)); err == nil && v != "" {
+		// The database has the last word: deleting or renaming a monitor
+		// takes the kept record away, and what this one still knows of an
+		// earlier monitor of the name says nothing about the next.
+		v, err := st.Setting(pushSeenKey(monitor))
+		if !s.loaded || err == nil && !s.dirty && v != s.stored {
+			s.Seq, s.IDs, s.stored = nil, nil, ""
+			if err == nil && v != "" {
 				_ = json.Unmarshal([]byte(v), s)
+				s.stored = v
 			}
 			if len(s.IDs) > pushMaxIDs {
 				s.IDs = s.IDs[len(s.IDs)-pushMaxIDs:]
@@ -187,6 +194,9 @@ func (s *pushSeen) save(st *store.Store, monitor string, changed bool) error {
 	// Kept in memory either way; a failed write is tried again with the
 	// next event of this URL.
 	s.dirty = err != nil
+	if err == nil {
+		s.stored = string(b)
+	}
 	return err
 }
 

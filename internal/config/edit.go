@@ -893,43 +893,82 @@ func (f *File) RenameChannel(oldName, newName string) error {
 	if err := f.RenameRecord(oldName, newName); err != nil {
 		return err
 	}
-	swap := func(list, sep string) (string, bool) {
-		parts := strings.Split(list, sep)
-		changed := false
-		for i, p := range parts {
-			if strings.TrimSpace(p) == oldName {
-				parts[i], changed = strings.Replace(p, oldName, newName, 1), true
+	return f.changeOpts(func(r Record, o Opt) (v string, ok bool) {
+		switch {
+		case r.Type == "POLICY" && (o.Key == "chain" || o.Key == "network"),
+			r.Type == "CHANNEL" && o.Key == "members":
+			return swapInList(o.Value, ",", oldName, newName)
+		case r.Type == "POLICY" && o.Key == "escalate":
+			steps := strings.Split(o.Value, ",")
+			for j, st := range steps {
+				after, chans, found := strings.Cut(st, ":")
+				if !found {
+					continue
+				}
+				if nv, c := swapInList(chans, "+", oldName, newName); c {
+					steps[j], ok = after+":"+nv, true
+				}
 			}
+			return strings.Join(steps, ","), ok
+		case r.Type == "STATUSPAGE" && o.Key == "subscribe" && strings.TrimSpace(o.Value) == oldName:
+			return newName, true
 		}
-		return strings.Join(parts, sep), changed
+		return "", false
+	})
+}
+
+// RenameMonitor renames a monitor's record and every place the file names
+// it: other monitors (parent=, and members= of a COMPOSITE) and the name:
+// terms of maintenance windows and status pages (select=). Without that it
+// would drop out of its windows and pages unseen.
+func (f *File) RenameMonitor(oldName, newName string) error {
+	if _, r := f.findRecord(oldName); r == nil || !IsMonitorType(r.Type) {
+		return fmt.Errorf("monitor %q not found", oldName)
 	}
+	if err := f.RenameRecord(oldName, newName); err != nil {
+		return err
+	}
+	// name: does not mind case: while another monitor still answers to
+	// the old name, the new one goes beside it.
+	inSelect := newName
+	for _, r := range f.Records() {
+		if IsMonitorType(r.Type) && r.Name != newName && strings.EqualFold(r.Name, oldName) {
+			inSelect = oldName + "," + newName
+		}
+	}
+	return f.changeOpts(func(r Record, o Opt) (string, bool) {
+		switch {
+		case IsMonitorType(r.Type) && (o.Key == "parent" || o.Key == "members"):
+			return swapInList(o.Value, ",", oldName, newName)
+		case (r.Type == "MAINT" || r.Type == "STATUSPAGE") && o.Key == "select":
+			v := renameInSelector(o.Value, oldName, inSelect)
+			return v, v != o.Value
+		}
+		return "", false
+	})
+}
+
+// swapInList replaces oldName in a list of names, as written otherwise.
+func swapInList(list, sep, oldName, newName string) (string, bool) {
+	parts := strings.Split(list, sep)
+	changed := false
+	for i, p := range parts {
+		if strings.TrimSpace(p) == oldName {
+			parts[i], changed = strings.Replace(p, oldName, newName, 1), true
+		}
+	}
+	return strings.Join(parts, sep), changed
+}
+
+// changeOpts rewrites the options fn gives a new value for. The records it
+// changes are written anew, the others stay as they are.
+func (f *File) changeOpts(fn func(r Record, o Opt) (string, bool)) error {
 	for _, r := range f.Records() {
 		opts := make([]Opt, len(r.Opts))
 		copy(opts, r.Opts)
 		changed := false
 		for i, o := range opts {
-			var v string
-			var ok bool
-			switch {
-			case r.Type == "POLICY" && (o.Key == "chain" || o.Key == "network"),
-				r.Type == "CHANNEL" && o.Key == "members":
-				v, ok = swap(o.Value, ",")
-			case r.Type == "POLICY" && o.Key == "escalate":
-				steps := strings.Split(o.Value, ",")
-				for j, st := range steps {
-					after, chans, found := strings.Cut(st, ":")
-					if !found {
-						continue
-					}
-					if nv, c := swap(chans, "+"); c {
-						steps[j], ok = after+":"+nv, true
-					}
-				}
-				v = strings.Join(steps, ",")
-			case r.Type == "STATUSPAGE" && o.Key == "subscribe" && strings.TrimSpace(o.Value) == oldName:
-				v, ok = newName, true
-			}
-			if ok {
+			if v, ok := fn(r, o); ok {
 				opts[i].Value, changed = v, true
 			}
 		}
