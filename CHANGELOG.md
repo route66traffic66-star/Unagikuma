@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.10.10 — 2026-12-30
 
 **Changed**
 - A service that still fails when its maintenance window ends is told then, with its real start, and a recovery inside the window is told after it. A notice for which every channel is outside its time period waits for the first one that is on.

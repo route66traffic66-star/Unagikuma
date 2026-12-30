@@ -638,7 +638,7 @@ Under **Nodes › Site-local configuration** (`<data>/local.monitors.conf`, same
 
 This status is about the machines only; it does not change how targets are judged.
 
-`unagikuma node list` lists the machines and `unagikuma node revoke NAME` disconnects one within one ping interval. Machines are added with a join code only; `node add` and `node token`, which served the old agents, now say so and stop.
+`unagikuma node list` lists the machines and `unagikuma node revoke NAME` disconnects one within one ping interval. Machines are added with a join code only; `node add` and `node token`, which served the old agents, now say so and stop. A machine that leaves a cluster is forgotten by it: the former cluster no longer sees that node, and it does not join again by itself.
 
 ### Machines of different releases
 
