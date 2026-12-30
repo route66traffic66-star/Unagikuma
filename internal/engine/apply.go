@@ -219,7 +219,7 @@ func (e *Engine) intervalFor(m *MonitorSpec, rt *monRuntime) time.Duration {
 func (e *Engine) Restore(states []StateRecord, incidents []*Incident, intents []*Intent) {
 	for _, s := range states {
 		rt := &monRuntime{State: s.State, DefHash: s.DefHash, LastCheck: s.LastCheck, LastChange: s.LastChange,
-			LastReason: s.Reason, LastDetail: s.Detail}
+			LastReason: s.Reason, LastDetail: s.Detail, Unreachable: s.Status == StatusUnreachable}
 		if s.State.Avail == StatusCritical {
 			// It was failing already: a problem told only now did not
 			// begin with this start.

@@ -9,6 +9,10 @@ import "time"
 // still looks fine. The child's notification is held until every parent
 // has been checked since the child failed, or until dependency-wait has
 // passed.
+//
+// A paused parent is not checked, so its last state says nothing about a
+// failure that comes later: the child is judged without it. Only a child
+// that was unreachable behind it already stays so, until it answers again.
 
 // depHold is a child's held failure.
 type depHold struct {
@@ -24,12 +28,13 @@ func (e *Engine) childFailed(m *MonitorSpec, rt *monRuntime, pol PolicySpec, now
 		return
 	}
 	if len(m.Parents) == 0 {
+		e.setUnreachable(m, rt, "", false)
 		e.monitorFailed(m, rt, pol, now)
 		return
 	}
 	rt.Dep = &depHold{mark: rt.LastCheck, until: now.Add(e.depWait(m))}
 	for _, p := range m.Parents {
-		if prt := e.states[p]; prt != nil && prt.LastCheck.Before(rt.Dep.mark) && !prt.Running {
+		if prt := e.states[p]; prt != nil && !e.parentPaused(p) && prt.LastCheck.Before(rt.Dep.mark) && !prt.Running {
 			e.schedule(p, now)
 		}
 	}
@@ -42,19 +47,26 @@ func (e *Engine) depWait(m *MonitorSpec) time.Duration {
 	w := e.cfg.Tunables.Duration("engine.dependency-wait")
 	longest := time.Duration(0)
 	for _, p := range m.Parents {
-		if pm := e.monitors[p]; pm != nil && pm.Interval > longest {
+		if pm := e.monitors[p]; pm != nil && !pm.Paused && pm.Interval > longest {
 			longest = pm.Interval
 		}
 	}
 	return longest + w
 }
 
+// parentPaused reports a parent that is not checked at present.
+func (e *Engine) parentPaused(name string) bool {
+	m := e.monitors[name]
+	return m != nil && m.Paused
+}
+
 // parentDown names a parent that is CRITICAL (soft or hard) or itself
-// unreachable, "" when none is.
-func (e *Engine) parentDown(m *MonitorSpec) string {
+// unreachable, "" when none is. One paused in that state counts only for a
+// child that is behind it already.
+func (e *Engine) parentDown(m *MonitorSpec, rt *monRuntime) string {
 	for _, p := range m.Parents {
 		prt := e.states[p]
-		if prt == nil {
+		if prt == nil || e.parentPaused(p) && !rt.Unreachable {
 			continue
 		}
 		if prt.State.Avail == StatusCritical || prt.Unreachable {
@@ -77,13 +89,13 @@ func (e *Engine) evalDep(m *MonitorSpec, rt *monRuntime, now time.Time) {
 		rt.Dep = nil
 		return
 	}
-	if p := e.parentDown(m); p != "" {
+	if p := e.parentDown(m, rt); p != "" {
 		e.setUnreachable(m, rt, p, true)
 		return
 	}
 	fresh := !rt.LastCheck.Before(h.mark)
 	for _, p := range m.Parents {
-		if prt := e.states[p]; prt != nil && prt.LastCheck.Before(h.mark) {
+		if prt := e.states[p]; prt != nil && !e.parentPaused(p) && prt.LastCheck.Before(h.mark) {
 			fresh = false
 		}
 	}
@@ -126,6 +138,8 @@ func (e *Engine) afterJudge(m *MonitorSpec, rt *monRuntime, t Transition, now ti
 	}
 	if rt.Dep != nil {
 		e.evalDep(m, rt, now)
+	} else if rt.State.Avail != StatusCritical {
+		e.setUnreachable(m, rt, "", false) // it was behind a parent before a restart
 	}
 	for _, c := range e.children[m.Name] {
 		cm, crt := e.monitors[c], e.states[c]
