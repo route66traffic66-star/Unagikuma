@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.10.11 — 2026-12-30
+
+**Fixed**
+- Resuming a monitor that was paused for a while no longer raises "Host overloaded": the rounds of the pause were counted as late.
+
 ## v3.10.10 — 2026-12-30
 
 **Changed**
