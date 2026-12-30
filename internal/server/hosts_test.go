@@ -101,3 +101,43 @@ func TestDailyReportAPI(t *testing.T) {
 		t.Fatalf("weekly send: %d %+v", code, wk)
 	}
 }
+
+// A host and the overview count monitors by whatever status they have, and
+// the API's description says so for every status, not only the ones that
+// happened to be there when it was written. (Every answer in these tests is
+// checked against the description.)
+func TestStatusCountsFitTheDescription(t *testing.T) {
+	e := newEnv(t, `@ IN SOA unagikuma. admin.localhost. ( 2026102301 1s 500ms 300ms 2 )
+$SET engine.first-round-delay=0s suspend.recheck-spread=0s
+www     IN HTTP http://192.168.1.10/ device=web1
+www-ssh IN TCP  192.168.1.10:22 device=web1
+mail    IN TCP  192.168.1.11:25 device=mail1
+now     IN MAINT "now" select="name:www-ssh" every=day start=00:00 duration=24h
+`, nil)
+	e.setup()
+	if c := e.do("POST", "/api/v1/monitors/bulk_pause", map[string]any{"names": []string{"mail"}, "paused": true}, nil); c != 200 {
+		t.Fatalf("pause: %d", c)
+	}
+	var res struct {
+		Items []hostJSON `json:"items"`
+	}
+	waitUntil(t, func() bool {
+		e.do("GET", "/api/v1/hosts", nil, &res)
+		n := map[string]int{}
+		for _, h := range res.Items {
+			for st, k := range h.Services {
+				n[st] += k
+			}
+		}
+		return n["maintenance"] == 1 && n["paused"] == 1
+	})
+	var ov struct {
+		Counts   map[string]int `json:"counts"`
+		Tactical struct {
+			Hosts map[string]int `json:"hosts"`
+		} `json:"tactical"`
+	}
+	if c := e.do("GET", "/api/v1/overview", nil, &ov); c != 200 || ov.Tactical.Hosts["paused"] != 1 {
+		t.Fatalf("overview: %d %+v", c, ov)
+	}
+}

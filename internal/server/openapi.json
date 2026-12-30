@@ -10511,7 +10511,8 @@
                             "type": "string"
                           },
                           "data": {
-                            "additionalProperties": false,
+                            "additionalProperties": true,
+                            "description": "What belongs to this kind of event, more than the names listed here for some kinds.",
                             "properties": {
                               "attempt": {
                                 "type": "integer"
@@ -10978,15 +10979,10 @@
                             "type": "string"
                           },
                           "services": {
-                            "additionalProperties": false,
-                            "properties": {
-                              "ok": {
-                                "type": "integer"
-                              },
-                              "pending": {
-                                "type": "integer"
-                              }
+                            "additionalProperties": {
+                              "type": "integer"
                             },
+                            "description": "Number of monitors by status (ok, degraded, critical, unreachable, unknown, pending, maintenance, paused); a status that no monitor has is left out.",
                             "type": "object"
                           },
                           "status": {
@@ -17768,7 +17764,8 @@
                             "type": "string"
                           },
                           "data": {
-                            "additionalProperties": false,
+                            "additionalProperties": true,
+                            "description": "What belongs to this kind of event, more than the names listed here for some kinds.",
                             "properties": {
                               "attempt": {
                                 "type": "integer"
@@ -17795,9 +17792,6 @@
                                 "type": "string"
                               }
                             },
-                            "required": [
-                              "msg"
-                            ],
                             "type": "object"
                           },
                           "id": {
@@ -19485,24 +19479,12 @@
                       "type": "integer"
                     },
                     "counts": {
-                      "additionalProperties": false,
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "description": "Number of monitors by status (ok, degraded, critical, unreachable, unknown, pending, maintenance, paused), and total; a status that no monitor has is left out.",
                       "properties": {
-                        "critical": {
-                          "type": "integer"
-                        },
-                        "maintenance": {
-                          "type": "integer"
-                        },
-                        "ok": {
-                          "type": "integer"
-                        },
-                        "pending": {
-                          "type": "integer"
-                        },
                         "total": {
-                          "type": "integer"
-                        },
-                        "unknown": {
                           "type": "integer"
                         }
                       },
@@ -19832,127 +19814,34 @@
                       "additionalProperties": false,
                       "properties": {
                         "hosts": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "down": {
-                              "type": "integer"
-                            },
-                            "maintenance": {
-                              "type": "integer"
-                            },
-                            "pending": {
-                              "type": "integer"
-                            },
-                            "up": {
-                              "type": "integer"
-                            }
+                          "additionalProperties": {
+                            "type": "integer"
                           },
+                          "description": "Number of hosts by state (up, down, unreachable, pending, maintenance, paused); a state that no host has is left out.",
                           "type": "object"
                         },
                         "services": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "critical": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "handled": {
-                                  "type": "integer"
-                                },
-                                "total": {
-                                  "type": "integer"
-                                },
-                                "unhandled": {
-                                  "type": "integer"
-                                }
+                          "additionalProperties": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "handled": {
+                                "type": "integer"
                               },
-                              "required": [
-                                "total",
-                                "unhandled",
-                                "handled"
-                              ],
-                              "type": "object"
+                              "total": {
+                                "type": "integer"
+                              },
+                              "unhandled": {
+                                "type": "integer"
+                              }
                             },
-                            "maintenance": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "handled": {
-                                  "type": "integer"
-                                },
-                                "total": {
-                                  "type": "integer"
-                                },
-                                "unhandled": {
-                                  "type": "integer"
-                                }
-                              },
-                              "required": [
-                                "total",
-                                "unhandled",
-                                "handled"
-                              ],
-                              "type": "object"
-                            },
-                            "ok": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "handled": {
-                                  "type": "integer"
-                                },
-                                "total": {
-                                  "type": "integer"
-                                },
-                                "unhandled": {
-                                  "type": "integer"
-                                }
-                              },
-                              "required": [
-                                "total",
-                                "unhandled",
-                                "handled"
-                              ],
-                              "type": "object"
-                            },
-                            "pending": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "handled": {
-                                  "type": "integer"
-                                },
-                                "total": {
-                                  "type": "integer"
-                                },
-                                "unhandled": {
-                                  "type": "integer"
-                                }
-                              },
-                              "required": [
-                                "total",
-                                "unhandled",
-                                "handled"
-                              ],
-                              "type": "object"
-                            },
-                            "unknown": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "handled": {
-                                  "type": "integer"
-                                },
-                                "total": {
-                                  "type": "integer"
-                                },
-                                "unhandled": {
-                                  "type": "integer"
-                                }
-                              },
-                              "required": [
-                                "total",
-                                "unhandled",
-                                "handled"
-                              ],
-                              "type": "object"
-                            }
+                            "required": [
+                              "total",
+                              "unhandled",
+                              "handled"
+                            ],
+                            "type": "object"
                           },
+                          "description": "Monitors by status (ok, degraded, critical, unreachable, unknown, pending, maintenance, paused); a status that no monitor has is left out.",
                           "type": "object"
                         }
                       },
