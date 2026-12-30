@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- A service that still fails when its maintenance window ends is told then, with its real start, and a recovery inside the window is told after it. A notice for which every channel is outside its time period waits for the first one that is on.
+- The period of a `PUSH` monitor runs on across a restart of the server; the time the server was stopped does not count.
+- A recovery or a summary that no channel took is offered again for 24 hours.
+- A problem that comes back within the reopen time counts its duration from then, and says so (`again_at`).
+- The public status page counts an unreachable service as an outage.
+- `unagikuma apply` sees changes of maintenance windows, time periods and members of groups, which it called "nothing to change" before, and leaves comments and blank lines alone.
+- While `monitors.conf` holds an edit by hand that is not applied, saving in the web UI is refused (409 `config_not_applied`) because it would overwrite the edit.
+- A backup of everything holds `local.monitors.conf`. An older release refuses to restore an archive with that file in it.
+- An announcement on a public status page is shown with its Markdown, as in the preview.
+
+**Fixed**
+- A monitor that was edited or renamed at the moment of its own check was not checked again until a restart.
+- A service that broke during a maintenance window, a time period without a channel, a pause of its parent or an outage of the internet line could stay down without anybody being told, and a recovery could be lost the same way.
+- Leaving a cluster could hang the server, and a server that had been replaced joined again by itself within 15 seconds.
+- Notifications: with several channels each one that was told of a problem is told its end; a mail server that hangs up after it took a message is not sent it again; what a channel already received is not summed up for it once more; a paused monitor is silent when its window ends; a window is announced once across restarts.
+- A maintenance window written with `cron=` opens on the night the clocks go forward.
+- Imports: a value or a record that does not fit costs only itself and is named in the report, and nothing is written that the server would refuse. Uptime Kuma: MySQL passwords, conditions, queries and the body type of requests. Nagios: `interval_length=`, limits of pings and clocks, ports, SNMP versions and logins. Gatus: lists of conditions, and endpoints without a status condition.
+- Checks: DNS answers are read whole and compared by value; a lost NTP packet no longer shifts the clock; SNMP version 1 with a port; MariaDB and MySQL with all connections taken; an empty answer with a `Content-Encoding`; paused Docker containers are not running.
+- A renamed monitor stays in its windows, status pages and policies, keeps its push address, and shares nothing with a new monitor under its old name.
+- Edits at the same moment, of the shared configuration and of a site's own, all stay. A configuration error that was taken back takes its banner along.
+- The forms of monitors, channels and nodes write only what was changed, keep options they do not show, and refuse a JSON condition without a path or a value.
+- The console under a path prefix gives full push and wall addresses; group and tag names with spaces can be searched in quotes; resolved problems beyond the first 200 can be loaded; the wall names monitors that cannot be judged.
+- Status pages with a dot in their name open, and a subscription is offered only where the public address is known, so that its link works.
+- Members of a cluster answer from the configuration they run, and the phone's toolbar fits, as in the first release of v3.10.8. The report of a site's own monitor says what it checks.
+- A disabled administrator can be deleted.
+- The audit log keeps its entries when the machine's clock was wrong for a moment.
+- The API description fits the answers about hosts, counts by status and events, and the manual says which durations are seconds.
+
 ## v3.10.9 — 2026-12-30
 
 **Changed**
