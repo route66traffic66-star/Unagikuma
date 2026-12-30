@@ -298,7 +298,7 @@ func (e *Engine) Restore(states []StateRecord, incidents []*Incident, intents []
 				recovery = in
 			}
 		}
-		if problem == nil || recovery == nil || problem.Delivery.Pos() > 0 {
+		if problem == nil || recovery == nil || problem.Delivery.Pos() > 0 || problem.Delivery.reached() {
 			continue
 		}
 		for _, in := range ins {

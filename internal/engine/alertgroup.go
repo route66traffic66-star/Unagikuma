@@ -772,7 +772,7 @@ func (e *Engine) withdraw(inc *Incident, state string, sent bool, now time.Time)
 	for id, in := range e.intents {
 		ids := in.about()
 		if in.Kind == "DIGEST" || classOfNotice(in.Kind) == classBack || !slices.Contains(ids, inc.ID) ||
-			!sent && (in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0) {
+			!sent && (in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 || in.Delivery.reached()) {
 			continue
 		}
 		in.UpdatedAt = now

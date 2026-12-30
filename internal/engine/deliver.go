@@ -71,6 +71,13 @@ const (
 	DeliveryFailed
 )
 
+// again starts the chain over, for a message no channel took.
+func (d *Delivery) again() {
+	next := NewDelivery(d.Channels(), d.Mode)
+	next.Round = d.Round + 1
+	*d = next
+}
+
 // NewDelivery starts a delivery over the given channel names.
 func NewDelivery(chain []string, mode string) Delivery {
 	if mode != DeliverAll {
@@ -181,6 +188,29 @@ func (d *Delivery) reached() bool {
 		}
 	}
 	return false
+}
+
+// unasked lists the steps nothing was sent on yet, of a delivery that some
+// channel has taken already: with mode "all" the others follow when their
+// rate allows it.
+func (d *Delivery) unasked() []int {
+	if d.Mode != DeliverAll || !d.reached() {
+		return nil
+	}
+	var out []int
+	for i, s := range d.Steps {
+		if s.State == StepPending && s.Attempts == 0 {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// spare ends the steps nothing was sent on yet.
+func (d *Delivery) spare(why string) {
+	for _, i := range d.unasked() {
+		d.Steps[i].State, d.Steps[i].Error = StepSkipped, why
+	}
 }
 
 // Status reports the overall state without considering pauses. Skipped

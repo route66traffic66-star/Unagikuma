@@ -73,6 +73,11 @@ func (e *Engine) dispatchIntents(ctx context.Context, wg *sync.WaitGroup) {
 		if e.waitForPeriod(in, now) || e.backstop(in, now) {
 			continue
 		}
+		if len(in.Delivery.unasked()) > 0 && e.over(in) {
+			// Those who heard of it are owed the recovery now, and the
+			// others have nothing to hear.
+			in.Delivery.spare("over before it was sent")
+		}
 		steps, st := in.Delivery.Next(now, paused)
 		switch st {
 		case DeliveryDone, DeliveryFailed:
@@ -138,7 +143,7 @@ func (e *Engine) dispatchIntents(ctx context.Context, wg *sync.WaitGroup) {
 				e.log.Error("cannot persist intent", "err", err)
 			}
 			msg := in.Message
-			msg.Delayed = LateBy(in.DueAt, now, late)
+			msg.Delayed = LateBy(in.due(), now, late)
 			id, step, obs := in.ID, i, in.obs
 			members := e.groupMembers(ch, now)
 			wg.Add(1)
@@ -307,7 +312,7 @@ func (e *Engine) finishIntent(in *Intent, now time.Time) {
 	e.deps.Sink.Delivery(DeliveryRecord{
 		IntentID: in.ID, IncidentID: in.IncidentID, Kind: in.Kind, Seq: in.Seq, At: now,
 		Attempts: in.Attempts, OK: ok, Fallback: in.Delivery.Fallback(), Drill: in.Message.DryRun,
-		Delayed: LateBy(in.DueAt, now, e.cfg.Tunables.Duration("notify.intent-late")),
+		Delayed: LateBy(in.due(), now, e.cfg.Tunables.Duration("notify.intent-late")),
 	})
 	sev := "info"
 	if !ok {
@@ -332,10 +337,14 @@ func (e *Engine) finishIntent(in *Intent, now time.Time) {
 		return
 	}
 	if !in.System {
-		e.openSystem(SystemAllFailed, now, e.text("all_failed", in.Policy, in.Message.Title))
-		if e.notDelivered(in, now) {
+		first := in.Delivery.Round == 0
+		if first {
+			e.openSystem(SystemAllFailed, now, e.text("all_failed", in.Policy, in.Message.Title))
+		}
+		if e.notDelivered(in, now) && first {
 			e.tellOnFail(in, now)
 		}
+		e.sendLater(in, now)
 	} else if in.Kind == "SYSTEM" && !in.Message.DryRun {
 		// Most likely this host's own network: said in its summary.
 		e.unsent = append(e.unsent[max(0, len(e.unsent)-9):], unsentNote{at: in.CreatedAt, text: firstLine(cmp.Or(in.Message.Body, in.Message.Title))})
@@ -373,6 +382,65 @@ func (e *Engine) notDelivered(in *Intent, now time.Time) bool {
 		open, first = true, first || inc.State.Undelivered == 1
 	}
 	return first || !open
+}
+
+// keepSending is how long sendLater tries.
+const keepSending = 24 * time.Hour
+
+// sendLater queues again what no channel took and no incident sends again:
+// a recovery, without which people think that the service is still down,
+// and a summary, which is all they would hear of a storm. It waits as a
+// problem does, notify.failed-retry and twice as long each time.
+func (e *Engine) sendLater(in *Intent, now time.Time) {
+	wait := e.cfg.Tunables.Duration("notify.failed-retry")
+	if in.Kind != string(NoticeRecovery) && in.Kind != "DIGEST" || in.Message.DryRun || wait <= 0 || now.Sub(in.CreatedAt) >= keepSending {
+		return
+	}
+	most := time.Hour
+	if r := e.policy(in.Policy).Notify.Repeat; r > 0 {
+		most = min(most, r)
+	}
+	most = max(most, wait)
+	for i := 0; i < in.Delivery.Round && wait < most; i++ {
+		wait *= 2
+	}
+	in.Delivery.again()
+	in.State, in.DueAt, in.Attempts = IntentPending, now.Add(min(wait, most)), nil
+	if in.Kind == string(NoticeRecovery) {
+		e.toldLate(&in.Message)
+	}
+	e.intents[in.ID] = in
+	_ = e.deps.Sink.SaveIntent(in)
+	e.decideIntent(in, LedQueued, "no channel took it: sent again later")
+}
+
+// over reports a message that tells of problems only, all of which have
+// ended.
+func (e *Engine) over(in *Intent) bool {
+	if classOfNotice(in.Kind) == classBack || in.Kind == "DIGEST" {
+		return false
+	}
+	if g := in.Message.Group; g != nil {
+		if _, back := g.Counted(in.Kind); len(back) > 0 {
+			return false
+		}
+	}
+	ids := in.about()
+	for _, id := range ids {
+		if inc := e.incidents[id]; inc != nil && inc.State.Open() {
+			return false
+		}
+	}
+	return len(ids) > 0
+}
+
+// due is when a message should have gone out: a later round of it is late
+// since the first.
+func (in *Intent) due() time.Time {
+	if in.Delivery.Round > 0 {
+		return in.CreatedAt
+	}
+	return in.DueAt
 }
 
 // tellOnFail sends a notice that could not be delivered to each of the
@@ -519,11 +587,16 @@ func (e *Engine) coalesce(now time.Time) {
 	maxWait := e.cfg.Tunables.Duration("notify.coalesce-wait")
 	type audience struct {
 		policy, chain string
+		rest          bool // the others of the chain have had it already
 	}
 	byAudience := map[audience][]*Intent{}
 	var order []audience
 	for _, in := range e.pendingIntents() {
-		if !in.held.IsZero() || waits(in, now) || in.System || in.Message.DryRun || len(in.Delivery.Steps) == 0 || in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 {
+		if !in.held.IsZero() || waits(in, now) || in.System || in.Message.DryRun || len(in.Delivery.Steps) == 0 {
+			continue
+		}
+		rest := in.Delivery.unasked()
+		if len(rest) == 0 && (in.Delivery.Pos() > 0 || !untouched(in)) {
 			continue // only untouched, mergeable notices
 		}
 		switch NoticeKind(in.Kind) {
@@ -531,7 +604,10 @@ func (e *Engine) coalesce(now time.Time) {
 		default:
 			continue // digests, drills, reports and the like stand alone
 		}
-		k := audience{in.Policy, audienceKey(in.Chain)}
+		k := audience{policy: in.Policy, chain: audienceKey(in.Chain)}
+		if len(rest) > 0 {
+			k.chain, k.rest = audienceKey(in.unasked()), true
+		}
 		if byAudience[k] == nil {
 			order = append(order, k)
 		}
@@ -544,11 +620,23 @@ func (e *Engine) coalesce(now time.Time) {
 			continue
 		}
 		chain := q[0].Chain // the audience every notice of q was queued for
+		netChain := e.policy(pol).Network
+		if k.rest {
+			// A summary for the channels still waiting; the others have
+			// had each notice, and so has the network team.
+			chain, netChain = q[0].unasked(), nil
+		}
 		for _, in := range q {
 			if in.redo {
 				e.retell(in, now)
 			}
 			e.saved(CounterOutageMerged, in.Message.Monitor, 1)
+			if k.rest {
+				in.Delivery.spare("merged into a summary")
+				in.UpdatedAt = now
+				_ = e.deps.Sink.SaveIntent(in)
+				continue // it is done with the channels that took it
+			}
 			in.State, in.UpdatedAt = IntentMerged, now
 			_ = e.deps.Sink.SaveIntent(in)
 			delete(e.intents, in.ID)
@@ -566,7 +654,6 @@ func (e *Engine) coalesce(now time.Time) {
 			continue
 		}
 		netTitle, netStatus, netBody := e.dnsSummary(dns)
-		netChain := e.policy(pol).Network
 		switch {
 		case len(service) == 0:
 			e.digest(pol, unionChain(chain, netChain), true, netTitle, netStatus, netBody, dns, now)
@@ -583,6 +670,15 @@ func (e *Engine) coalesce(now time.Time) {
 			e.digest(pol, chain, false, title, status, body+"\n\n"+netBody, q, now)
 		}
 	}
+}
+
+// unasked names the channels of Delivery.unasked.
+func (in *Intent) unasked() []string {
+	var out []string
+	for _, i := range in.Delivery.unasked() {
+		out = append(out, in.Delivery.Steps[i].Channel)
+	}
+	return out
 }
 
 // waits reports a recovery that is put off on purpose: it queues for
