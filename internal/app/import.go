@@ -340,6 +340,8 @@ func (a *App) grantArea(id int64, area string) error {
 // import ceiling already held the count, so the everyday limit does not
 // refuse it here.
 func (a *App) importSiteLocal(res *importer.Result, author string) error {
+	a.siteLocalMu.Lock()
+	defer a.siteLocalMu.Unlock()
 	f, err := a.siteLocalFile()
 	if err != nil {
 		return err

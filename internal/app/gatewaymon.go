@@ -100,7 +100,7 @@ func (a *App) ensureGatewayMonitors() {
 			continue
 		}
 		before, _ := a.store.Setting(g.setting)
-		local, exists := a.siteLocalRecord(g.name)
+		_, exists := a.siteLocalRecord(g.name)
 		if before == addr && exists {
 			continue
 		}
@@ -117,12 +117,14 @@ func (a *App) ensureGatewayMonitors() {
 		}
 		spec := config.RecordSpec{Name: g.name, Interval: "1m", Type: "PING", Target: addr, First: true,
 			Opts: []config.Opt{{Key: "attempts", Value: "1"}, {Key: "title", Value: i18n.T(a.messageLang(), g.title)}}}
-		if exists {
-			// The gateway moved: only the address changes, the user's
-			// own settings stay.
-			spec = config.RecordSpec{Name: local.Name, Interval: local.Interval, Type: local.Type, Target: addr, Opts: local.Opts}
-		}
-		if err := a.editSiteLocal("system", func(f *config.File) error { return f.UpsertRecord(spec) }); err != nil {
+		if err := a.editSiteLocal("system", func(f *config.File) error {
+			if local, ok := f.Record(g.name); exists && ok {
+				// The gateway moved: only the address changes, the user's
+				// own settings stay.
+				spec = config.RecordSpec{Name: local.Name, Interval: local.Interval, Type: local.Type, Target: addr, Opts: local.Opts}
+			}
+			return f.UpsertRecord(spec)
+		}); err != nil {
 			a.log.Warn("could not add the gateway monitor", "monitor", g.name, "err", err)
 			continue
 		}

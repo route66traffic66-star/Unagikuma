@@ -125,10 +125,13 @@ func withFileHeader(text string) string {
 // SetSiteLocal validates and saves the zone ("" removes it), then applies.
 // It returns the text as saved: a missing $FILE line is added.
 func (a *App) SetSiteLocal(text, author string) (string, []config.Diagnostic, error) {
+	a.siteLocalMu.Lock()
+	defer a.siteLocalMu.Unlock()
 	return a.setSiteLocal(text, author, nil)
 }
 
-// setSiteLocal is SetSiteLocal for an edit that renamed monitors (old → new; nil for none).
+// setSiteLocal is SetSiteLocal with siteLocalMu held, for an edit that
+// renamed monitors (old → new; nil for none).
 func (a *App) setSiteLocal(text, author string, renames map[string]string) (string, []config.Diagnostic, error) {
 	if strings.TrimSpace(text) == "" {
 		text = ""
@@ -281,6 +284,8 @@ func safeFileName(s string) string {
 
 // editSiteLocal applies a structured change to the site-local zone.
 func (a *App) editSiteLocal(author string, change func(f *config.File) error) error {
+	a.siteLocalMu.Lock()
+	defer a.siteLocalMu.Unlock()
 	cur := a.SiteLocal()
 	if strings.TrimSpace(cur) == "" {
 		cur = "$FILE revision=1\n"

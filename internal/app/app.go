@@ -114,6 +114,10 @@ type App struct {
 	applyMu sync.Mutex
 	// sitePauseMu guards read-modify-write of site-pauses.json.
 	sitePauseMu sync.Mutex
+	// siteLocalMu is held from reading this site's own configuration to
+	// having written it: of two edits at once, neither is lost. It is
+	// taken before applyMu.
+	siteLocalMu sync.Mutex
 	// rejoinSeen rejects replayed CA-signed rejoin-offer requests.
 	rejoinOnce sync.Once
 	rejoinSeen rejoinSeen
