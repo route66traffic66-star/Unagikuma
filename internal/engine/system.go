@@ -407,6 +407,9 @@ func (e *Engine) onInterruption(in Interruption, now time.Time) {
 				if rt := e.states[name]; rt != nil && !rt.Running {
 					e.schedule(name, now.Add(Spread(name, max(spread, time.Second))))
 				}
+			} else if rt := e.states[name]; m != nil && m.Push && rt != nil {
+				rt.State.Awaited = notHeard(rt.State.Awaited, m.PushPeriod, in.Start, in.End)
+				e.saveState(name, rt)
 			}
 		}
 	}
@@ -509,14 +512,50 @@ func (e *Engine) PushResult(name string, res probe.Result, remote string) bool {
 			return
 		}
 		found = true
-		now := e.now()
-		rt.LastPush = now
-		if a, err := parseAddr(remote); err == nil {
-			rt.PushScope = netscope.OfAddr(a)
-		}
-		e.onResult(roundResult{name: name, defHash: m.DefHash, start: now, end: now, due: now, res: res, push: true})
+		e.pushed(m, rt, res, remote, e.now())
 	})
 	return found
+}
+
+func (e *Engine) pushed(m *MonitorSpec, rt *monRuntime, res probe.Result, remote string, now time.Time) {
+	rt.State.LastPush, rt.State.Awaited = now, now
+	if a, err := parseAddr(remote); err == nil {
+		rt.PushScope = netscope.OfAddr(a)
+	}
+	e.onResult(roundResult{name: m.Name, defHash: m.DefHash, start: now, end: now, due: now, res: res, push: true})
+	e.saveState(m.Name, rt)
+}
+
+// awaitPush begins a full period for the next push of a monitor: it is
+// new, defined anew or resumed.
+func (e *Engine) awaitPush(m *MonitorSpec, rt *monRuntime, now time.Time) {
+	if m.Push {
+		rt.State.LastPush, rt.State.Awaited = time.Time{}, now
+	}
+}
+
+// StoppedAt says when the process before this one was last seen running;
+// called before Apply. A push that came between then and now reached
+// nobody.
+func (e *Engine) StoppedAt(at time.Time) { e.seenBefore = at }
+
+// notHeard moves the start of the wait for a push past a time nobody
+// listened, from down to up: that time does not count, and when a push was
+// due in it, it may have come and been lost, so the next one is waited for.
+func notHeard(since time.Time, period time.Duration, down, up time.Time) time.Time {
+	if down.IsZero() || !down.Before(up) || !since.Before(up) || period <= 0 {
+		return since
+	}
+	if down.Before(since) {
+		down = since
+	}
+	moved := since.Add(up.Sub(down))
+	if due := since.Add(period); !due.Before(down) && !due.After(up) {
+		if last := since.Add(up.Sub(since) / period * period); last.After(moved) {
+			moved = last
+		}
+	}
+	return moved
 }
 
 // checkPushDeadlines fails PUSH monitors whose push is overdue.
@@ -528,17 +567,14 @@ func (e *Engine) checkPushDeadlines(now time.Time) {
 			continue
 		}
 		// A full period from the last push, or from when watching began
-		// (this process, this definition, or resuming it), whichever is
-		// later.
-		last := rt.LastPush
-		for _, t := range []time.Time{e.booted, rt.Since} {
-			if t.After(last) {
-				last = t
-			}
-		}
-		deadline := last.Add(m.PushPeriod + m.PushGrace)
+		// (this definition, or resuming it).
+		deadline := rt.State.Awaited.Add(m.PushPeriod + m.PushGrace)
 		if now.Before(deadline) || (!rt.LastCheck.IsZero() && !rt.LastCheck.Before(deadline) && now.Sub(rt.LastCheck) < m.PushPeriod) {
 			continue
+		}
+		last := rt.State.LastPush
+		if last.IsZero() {
+			last = rt.State.Awaited
 		}
 		res := probe.Result{Vote: probe.VoteFail, Reason: probe.ReasonTimeout, Detail: fmt.Sprintf("no push for %s", now.Sub(last).Round(time.Second))}
 		e.onResult(roundResult{name: name, defHash: m.DefHash, start: now, end: now, due: now, res: res, push: true})

@@ -318,6 +318,7 @@ type Engine struct {
 	chanChecks       map[string]*channelCheck
 	nextReport       time.Time
 	booted           time.Time
+	seenBefore       time.Time // when the process before this one was last seen running
 	started          atomic.Bool
 	startMu          sync.Mutex // held while started is set, and by doOrInline before it is
 	applied          bool
@@ -356,12 +357,8 @@ type monRuntime struct {
 	Domain       string
 	OnLink       bool
 	ByName       bool
-	LastPush     time.Time
-	// Since is when this definition started being watched (created,
-	// redefined or resumed): a PUSH monitor gets a full period from then.
-	Since      time.Time
-	PushScope  netscope.Scope
-	CheckNowAt time.Time
+	PushScope    netscope.Scope
+	CheckNowAt   time.Time
 	// Dependencies: a held HARD failure and whether a parent explains it.
 	Dep         *depHold
 	Unreachable bool

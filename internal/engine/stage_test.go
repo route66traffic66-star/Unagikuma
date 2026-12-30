@@ -29,6 +29,7 @@ type stage struct {
 	got    map[string][]notify.Message           // per channel
 	refuse map[string]func(*notify.Message) bool // per channel: true refuses the message
 	down   map[string]bool                       // monitors whose check fails
+	cut    bool                                  // nothing can be sent at present
 }
 
 type stageSink struct {
@@ -109,9 +110,10 @@ func (s *stage) begin() *stage {
 // restart ends the process and starts another one from what was saved.
 func (s *stage) restart(after time.Duration) {
 	s.t.Helper()
-	old := s.e
+	old, stopped := s.e, s.now
 	s.now = s.now.Add(after)
 	s.start()
+	s.e.StoppedAt(stopped)
 	var states []StateRecord
 	for _, r := range s.sink.states {
 		states = append(states, r)
@@ -168,6 +170,9 @@ func (s *stage) run(d time.Duration) {
 }
 
 func (s *stage) deliver() {
+	if s.cut {
+		return
+	}
 	for range 20 {
 		var wg sync.WaitGroup
 		s.e.dispatchIntents(context.Background(), &wg)

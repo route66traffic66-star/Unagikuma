@@ -329,6 +329,7 @@ func (a *App) restoreEngine() error {
 	states, _ := st.States()
 	incidents, _ := st.OpenIncidents()
 	intents, _ := st.PendingIntents()
+	a.engine.StoppedAt(st.PrevBeat)
 	a.engine.Restore(states, incidents, intents)
 	if windows, err := st.OpenWindows(); err == nil {
 		a.engine.RestoreWindows(windows)

@@ -1,5 +1,7 @@
 package engine
 
+import "time"
+
 // Status values. The display status is the worse of the
 // availability and performance dimensions.
 const (
@@ -26,6 +28,12 @@ type MonState struct {
 	SlowStreak    int  // consecutive slow rounds (performance dimension)
 	Slow          bool // performance dimension: DEGRADED by latency
 	Degraded      bool // DEGRADED for any reason (latency, cert, KoD RATE, PUSH late)
+
+	// A PUSH monitor: its last push (zero after a pause or a new
+	// definition) and since when the next one is waited for. Kept with the
+	// state, so that a restart does not begin the period again.
+	LastPush time.Time `json:",omitzero"`
+	Awaited  time.Time `json:",omitzero"`
 }
 
 // NewState is the PENDING state of a new or redefined monitor.

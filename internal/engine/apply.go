@@ -41,7 +41,8 @@ func (e *Engine) apply(cfg Config) {
 		_, existed := oldMon[m.Name]
 		switch {
 		case rt == nil:
-			rt = &monRuntime{State: NewState(), DefHash: m.DefHash, Since: now}
+			rt = &monRuntime{State: NewState(), DefHash: m.DefHash}
+			e.awaitPush(m, rt, now)
 			e.states[m.Name] = rt
 			e.saveState(m.Name, rt)
 		case rt.DefHash != m.DefHash:
@@ -61,14 +62,25 @@ func (e *Engine) apply(cfg Config) {
 				// with one from before the redefinition.
 				rt.FailSince, rt.SlowSince = time.Time{}, time.Time{}
 			}
-			rt.DefHash, rt.Since = m.DefHash, now
+			rt.DefHash = m.DefHash
+			e.awaitPush(m, rt, now)
 			e.saveState(m.Name, rt)
 			existed = false
+		case first && m.Push:
+			if rt.State.Awaited.IsZero() {
+				e.awaitPush(m, rt, now)
+			} else {
+				rt.State.Awaited = notHeard(rt.State.Awaited, m.PushPeriod, e.seenBefore, now)
+			}
+			e.saveState(m.Name, rt)
 		}
 		resumed := false
 		if old := oldMon[m.Name]; old != nil && old.Paused && !m.Paused {
-			rt.Since = now // resumed: watched again from now
-			resumed = true
+			resumed = true // watched again from now
+			if m.Push {
+				e.awaitPush(m, rt, now)
+				e.saveState(m.Name, rt)
+			}
 			if !e.hasOpenIncident(m.Name) {
 				// No problem was open when it was paused, so none began
 				// before the pause: the first bad check after the resume
@@ -79,6 +91,9 @@ func (e *Engine) apply(cfg Config) {
 		}
 		if m.Paused || m.passive() {
 			e.sched.Remove(m.Name)
+			if old := oldMon[m.Name]; m.Push && m.Paused && old != nil && !old.Paused {
+				e.saveState(m.Name, rt) // as paused: see Restore
+			}
 			continue
 		}
 		if rt.Running {
@@ -224,6 +239,10 @@ func (e *Engine) Restore(states []StateRecord, incidents []*Incident, intents []
 			// It was failing already: a problem told only now did not
 			// begin with this start.
 			rt.FailSince = s.LastChange
+		}
+		if s.Status == StatusPaused {
+			// Resumed while unagikuma was stopped, its period begins then.
+			rt.State.LastPush, rt.State.Awaited = time.Time{}, time.Time{}
 		}
 		e.states[s.Name] = rt
 	}
