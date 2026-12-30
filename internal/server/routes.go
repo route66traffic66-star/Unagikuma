@@ -325,7 +325,9 @@ func (s *Server) serveUI(files http.Handler, w http.ResponseWriter, r *http.Requ
 	if (p == "status" || p == "status/") && s.redirectDefaultPage(w, r, p) {
 		return
 	}
-	if p == "status" || strings.HasPrefix(p, "status/") && !strings.Contains(strings.TrimPrefix(p, "status/"), ".") {
+	// A dot under status/ is a file's, unless a page has that name.
+	page := strings.Trim(strings.TrimPrefix(p, "status/"), "/")
+	if p == "status" || strings.HasPrefix(p, "status/") && (!strings.Contains(page, ".") || s.statusPage(page) != nil) {
 		if s.serveStatusHTML(w, r, strings.Trim(strings.TrimPrefix(strings.TrimPrefix(p, "status"), "/"), "/")) {
 			return
 		}
