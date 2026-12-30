@@ -18,6 +18,7 @@ import (
 // roundResult is what a round goroutine reports back to the loop.
 type roundResult struct {
 	name    string
+	rt      *monRuntime // whose round it is; the monitor may have been renamed since
 	defHash string
 	start   time.Time
 	end     time.Time
@@ -158,6 +159,7 @@ func (e *Engine) workersBusy(name string, m *MonitorSpec, rt *monRuntime, now ti
 // starts: a reload replaces e.cfg there.
 type roundJob struct {
 	name, defHash, secretErr, leftOut, leftOutReason string
+	rt                                               *monRuntime // passed on only: the loop owns it
 	spec                                             probe.Spec
 	due                                              time.Time
 	grace                                            time.Duration
@@ -176,7 +178,7 @@ func (e *Engine) startRound(name string, m *MonitorSpec, rt *monRuntime, now tim
 	e.watchdog.RecordRound(now, false)
 	e.stats.started.Add(1)
 	e.stats.lagMicros.Add(max(0, now.Sub(due).Microseconds()))
-	job := roundJob{name: name, defHash: m.DefHash, secretErr: m.SecretError, leftOut: m.LeftOut, leftOutReason: m.LeftOutReason, spec: m.Probe, due: due,
+	job := roundJob{name: name, rt: rt, defHash: m.DefHash, secretErr: m.SecretError, leftOut: m.LeftOut, leftOutReason: m.LeftOutReason, spec: m.Probe, due: due,
 		grace:       e.cfg.Tunables.Duration("engine.round-grace"),
 		gateTimeout: e.cfg.Tunables.Duration("localnet.gate-timeout"),
 		gateTTL:     e.cfg.Tunables.Duration("localnet.gate-cache"),
@@ -198,7 +200,7 @@ func (e *Engine) runRound(ctx context.Context, j roundJob) {
 	defer func() {
 		if v := recover(); v != nil {
 			e.deps.Log.Error("check crashed", "monitor", j.name, "panic", v, "stack", string(debug.Stack()))
-			rr := roundResult{name: j.name, defHash: j.defHash, start: start, end: e.now(), due: j.due,
+			rr := roundResult{name: j.name, rt: j.rt, defHash: j.defHash, start: start, end: e.now(), due: j.due,
 				res: probe.Result{Vote: probe.VoteAbstain, Reason: probe.ReasonInternal, Detail: fmt.Sprintf("check crashed: %v", v)}}
 			select {
 			case e.results <- rr:
@@ -216,7 +218,7 @@ func (e *Engine) runRound(ctx context.Context, j roundJob) {
 		res = e.runProbe(rctx, j.spec)
 		cancel()
 	}
-	rr := roundResult{name: j.name, defHash: j.defHash, start: start, end: e.now(), due: j.due, res: res}
+	rr := roundResult{name: j.name, rt: j.rt, defHash: j.defHash, start: start, end: e.now(), due: j.due, res: res}
 	if res.Vote == probe.VoteFail && probe.NetworkClass(res.Reason) && (len(j.targets) > 0 || len(j.refs) > 0) {
 		rr.gateLocal, rr.gateObs = e.runGate(ctx, j.targets, j.refs, start, j.gateTimeout, j.gateTTL)
 	}

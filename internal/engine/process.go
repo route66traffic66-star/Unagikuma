@@ -12,13 +12,22 @@ import (
 
 // onResult takes one finished local probe and judges it immediately.
 func (e *Engine) onResult(rr roundResult) {
+	rr.name = e.roundOf(rr)
 	rt := e.states[rr.name]
 	m := e.monitors[rr.name]
 	if rt != nil && !rr.push {
 		rt.Running = false
 	}
-	if rt == nil || m == nil || m.DefHash != rr.defHash {
-		return // removed or redefined while the round ran
+	if rt == nil || m == nil {
+		return // removed while the round ran
+	}
+	if m.DefHash != rr.defHash {
+		// Redefined while the round ran. Its result says nothing about the
+		// new definition, whose first round waited for this one to end.
+		if !rr.push && !m.Paused && !m.passive() {
+			e.schedule(m.Name, e.now().Add(e.cfg.Tunables.Duration("engine.first-round-delay")))
+		}
+		return
 	}
 	if m.Paused {
 		// The round started before the monitor was paused here. Its result
@@ -38,6 +47,21 @@ func (e *Engine) onResult(rr roundResult) {
 		e.gatewayWorks(rt, &nv, &rr, dead)
 	}
 	e.judge(m, rt, nv, rr.res, rr.end, rr.due, rr.push)
+}
+
+// roundOf is the name of the monitor a round was run for: the one it has
+// now, when it was renamed while the round ran, and "" when it was removed
+// (another one may have its name by now).
+func (e *Engine) roundOf(rr roundResult) string {
+	if rr.rt == nil || e.states[rr.name] == rr.rt {
+		return rr.name
+	}
+	for name, rt := range e.states {
+		if rt == rr.rt {
+			return name
+		}
+	}
+	return ""
 }
 
 // judgeLocal turns this node's probe result into its vote and feeds the
