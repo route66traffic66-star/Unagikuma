@@ -578,9 +578,10 @@ func (s *Store) DeleteUser(userID int64) error {
 func (s *Store) onlyAdmin(userID int64) bool {
 	var role string
 	var admins int
-	_ = s.core.QueryRow(`SELECT role FROM users WHERE id=?`, userID).Scan(&role)
+	var disabled bool
+	_ = s.core.QueryRow(`SELECT role, disabled FROM users WHERE id=?`, userID).Scan(&role, &disabled)
 	_ = s.core.QueryRow(`SELECT COUNT(*) FROM users WHERE role='admin' AND disabled=0`).Scan(&admins)
-	return role == RoleAdmin && admins <= 1
+	return role == RoleAdmin && !disabled && admins <= 1
 }
 
 // UserID looks up an account by name.
