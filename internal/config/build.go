@@ -847,8 +847,8 @@ func (o *monOpts) common() {
 			}
 		}
 	}
-	o.num("attempts", &m.Attempts, 1, 100)
-	o.num("recover-attempts", &m.RecoverAttempts, 1, 100)
+	o.num("attempts", &m.Attempts, 1, MaxAttempts)
+	o.num("recover-attempts", &m.RecoverAttempts, 1, MaxAttempts)
 	o.enum("on-filtered", &m.OnFiltered, "fail", "abstain")
 	o.enum("scope", &m.Scope, "auto", "lan", "wan")
 	o.dur("degraded", &m.Degraded, false)
@@ -2147,6 +2147,9 @@ const (
 	maxTimeout = 10 * time.Minute
 )
 
+// MaxAttempts is the most failed checks in a row a monitor may take.
+const MaxAttempts = 100
+
 // Bounds of the other times and lists a record takes.
 const (
 	maxPeriod  = 366 * 24 * time.Hour // a job that runs once a year
@@ -2194,16 +2197,28 @@ func (b *builder) atMost(pos Pos, name string, n, limit int) bool {
 	return true
 }
 
+// timeBounds are the shortest and the longest interval, retry or timeout.
+func timeBounds(name string) (lo, hi time.Duration) {
+	switch name {
+	case "timeout":
+		return minTimeout, maxTimeout
+	case "retry":
+		return minRetry, maxEvery // a retry follows a failure and attempts is at most 100
+	}
+	return minEvery, maxEvery
+}
+
+// NearestTime is the interval, retry or timeout closest to d that a monitor
+// may have.
+func NearestTime(name string, d time.Duration) time.Duration {
+	lo, hi := timeBounds(name)
+	return min(max(d, lo), hi)
+}
+
 // span reports an interval, retry or timeout outside its bounds. It says
 // whether the value is usable.
 func (b *builder) span(pos Pos, name string, d time.Duration) bool {
-	lo, hi := minEvery, maxEvery
-	switch name {
-	case "timeout":
-		lo, hi = minTimeout, maxTimeout
-	case "retry":
-		lo = minRetry // a retry follows a failure and attempts is at most 100
-	}
+	lo, hi := timeBounds(name)
 	if d < lo || d > hi {
 		b.errf(pos, "out_of_range", "%s %s is out of range: it must be between %s and %s", name, d, lo, hi)
 		return false

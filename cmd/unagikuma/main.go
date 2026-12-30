@@ -511,17 +511,6 @@ func configFile(args []string) string {
 	return config.PathIn(defaultDataDir())
 }
 
-// checkOptions are the checks "unagikuma check" (and the restore
-// command) apply to a configuration without a running installation.
-func checkOptions() config.Options {
-	return config.Options{
-		ValidateMonitor: app.ValidateMonitor,
-		ValidateTargets: app.ValidateTargets,
-		ValidateChannel: app.ValidateChannel,
-		ChannelWarnings: app.ChannelWarnings,
-	}
-}
-
 func runCheck(args []string) error {
 	fs := flag.NewFlagSet("check", flag.ExitOnError)
 	strict := fs.Bool("strict", false, "treat warnings as errors")
@@ -533,7 +522,7 @@ func runCheck(args []string) error {
 	if err != nil {
 		return err
 	}
-	_, cfg, diags := config.Load(path, src, checkOptions())
+	_, cfg, diags := config.Load(path, src, app.CheckOptions())
 	diags = append(diags, contactDiags(cfg, path, *data)...)
 	bad := false
 	for _, d := range diags {

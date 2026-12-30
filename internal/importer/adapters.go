@@ -86,7 +86,7 @@ func joinReasons(whys []string) string {
 }
 
 func adapterResult(source string, monitors []adapterMonitor, existing *config.Config, o Options) *Result {
-	r := &Result{Source: source, File: "upload", Area: o.Area, When: o.now(), Secrets: map[string]string{}, totalNow: o.TotalNow, totalLimit: o.TotalLimit}
+	r := &Result{Source: source, File: "upload", Area: o.Area, When: o.now(), Secrets: map[string]string{}, totalNow: o.TotalNow, totalLimit: o.TotalLimit, check: o.Check}
 	used := map[string]bool{}
 	for _, m := range monitors {
 		recType := m.typ
@@ -422,6 +422,9 @@ func (r *Result) ActivationError() error {
 				return errors.New("import blocked: add the secrets listed in the preview first")
 			}
 		}
+	}
+	if r.refused != "" {
+		return errors.New("import blocked: " + r.refused)
 	}
 	// The bounded adapters (Gatus, Checkmate) import what they can and
 	// list the rest in the report; a monitor that was left out no

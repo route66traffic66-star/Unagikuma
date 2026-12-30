@@ -48,6 +48,12 @@ func (a *App) convert(data []byte, o KumaOptions) (*importer.Result, error) {
 	if o.Local && IsCluster(cfg) {
 		opts.TotalNow, opts.TotalLimit = a.localMonitorCount(cfg, a.appliedSiteLocal()), SiteLimit(st)
 	}
+	opts.Check = CheckImport(a.Config().File, a.validators())
+	if o.Local {
+		if f, err := a.siteLocalFile(); err == nil {
+			opts.Check = CheckImport(f, a.validators())
+		}
+	}
 	switch o.Source {
 	case "nagios":
 		return importer.NagiosUpload(data, o.ContentType, a.Config().Config, opts)
@@ -62,6 +68,55 @@ func (a *App) convert(data []byte, o KumaOptions) (*importer.Result, error) {
 	default:
 		return nil, fmt.Errorf("unknown import source")
 	}
+}
+
+// CheckImport is importer.Options.Check: the records are added to a copy of
+// the file they are meant for, and that is checked with opt, the checks of a
+// server's own start. What is wrong is given by the record it is about.
+func CheckImport(f *config.File, opt config.Options) func(*importer.Result) map[string]string {
+	known := opt.SecretKnown
+	return func(r *importer.Result) map[string]string {
+		opt := opt
+		opt.SecretKnown = func(name string) bool {
+			_, ok := r.Secrets[name]
+			return ok || known != nil && known(name)
+		}
+		next, _ := config.Parse(f.Path, f.Bytes())
+		first := len(next.Stmts)
+		if err := next.AppendBlock(r.Render(next.EndArea())); err != nil {
+			return map[string]string{"": err.Error()}
+		}
+		_, _, diags := config.Load(f.Path, next.Bytes(), opt)
+		wrong := map[string]string{}
+		for _, d := range diags {
+			if d.Severity != config.SevError {
+				continue
+			}
+			name := ""
+			for _, s := range next.Stmts[first:] {
+				if d.Pos.Line >= s.StartLine && d.Pos.Line <= s.EndLine && len(s.Tokens) > 0 {
+					name = s.Tokens[0].Text
+				}
+			}
+			if _, ok := wrong[name]; !ok {
+				wrong[name] = d.Msg
+			}
+		}
+		return wrong
+	}
+}
+
+// siteLocalFile is this site's own zone as a file to add records to.
+func (a *App) siteLocalFile() (*config.File, error) {
+	cur := a.SiteLocal()
+	if strings.TrimSpace(cur) == "" {
+		cur = "$FILE revision=1\n"
+	}
+	f, diags := config.Parse(a.siteLocalPath(), []byte(withFileHeader(cur)))
+	if config.HasErrors(diags) {
+		return nil, errors.New("this site's own configuration has errors; fix it before importing into it")
+	}
+	return f, nil
 }
 
 // UserNote is what happened to one account during an import.
@@ -285,13 +340,9 @@ func (a *App) grantArea(id int64, area string) error {
 // import ceiling already held the count, so the everyday limit does not
 // refuse it here.
 func (a *App) importSiteLocal(res *importer.Result, author string) error {
-	cur := a.SiteLocal()
-	if strings.TrimSpace(cur) == "" {
-		cur = "$FILE revision=1\n"
-	}
-	f, diags := config.Parse(a.siteLocalPath(), []byte(withFileHeader(cur)))
-	if config.HasErrors(diags) {
-		return errors.New("this site's own configuration has errors; fix it before importing into it")
+	f, err := a.siteLocalFile()
+	if err != nil {
+		return err
 	}
 	if err := f.AppendBlock(res.Render(f.EndArea())); err != nil {
 		return err

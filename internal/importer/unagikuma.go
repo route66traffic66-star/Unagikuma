@@ -108,7 +108,7 @@ type ukPick struct {
 
 func newUKImport(cfg, existing *config.Config, o Options) *ukImport {
 	u := &ukImport{
-		r:               &Result{Source: "Unagikuma", File: o.File, Area: o.Area, When: o.now(), Secrets: map[string]string{}, totalNow: o.TotalNow, totalLimit: o.TotalLimit},
+		r:               &Result{Source: "Unagikuma", File: o.File, Area: o.Area, When: o.now(), Secrets: map[string]string{}, totalNow: o.TotalNow, totalLimit: o.TotalLimit, check: o.Check},
 		o:               o,
 		hereChecks:      map[string]string{},
 		taken:           map[string]bool{},

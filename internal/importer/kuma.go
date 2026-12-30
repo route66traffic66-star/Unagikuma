@@ -51,6 +51,11 @@ type Result struct {
 	totalNow, totalLimit int
 	ceilingDone          bool
 
+	// check is Options.Check; refused is what it found wrong apart from
+	// the imported records, which then cannot be written at all.
+	check   func(*Result) map[string]string
+	refused string
+
 	// cleanedNotes: shared names (groups, devices) whose cleaning has
 	// already been noted in the report (see cleanShared).
 	cleanedNotes map[string]bool
@@ -81,6 +86,11 @@ type Options struct {
 	// import, and TotalLimit the most the import may take it to: the
 	// installation's monitor limit (0 = no limit).
 	TotalNow, TotalLimit int
+	// Check looks at the records of a result as they would stand in the
+	// configuration they are meant for, the way the server will, and
+	// returns what is wrong by record name ("" for what is not about one
+	// of them). Without it a record the server refuses stops the import.
+	Check func(*Result) map[string]string
 }
 
 func (o Options) now() time.Time {
@@ -254,7 +264,7 @@ func KumaWithWAL(data, wal []byte, existing *config.Config, o Options) (*Result,
 	if v := headerText(bk.Version); v != "" {
 		source += " " + v
 	}
-	res := &Result{Secrets: map[string]string{}, Area: o.Area, Users: users, Source: source, File: o.File, When: o.now(), PushTokens: map[string]string{}, totalNow: o.TotalNow, totalLimit: o.TotalLimit}
+	res := &Result{Secrets: map[string]string{}, Area: o.Area, Users: users, Source: source, File: o.File, When: o.now(), PushTokens: map[string]string{}, totalNow: o.TotalNow, totalLimit: o.TotalLimit, check: o.Check}
 	defInterval := "1m" // the built-in default of a new configuration file
 	if existing != nil && existing.Defaults.Interval > 0 {
 		defInterval = humanDur(int(existing.Defaults.Interval.Seconds()))
@@ -774,7 +784,7 @@ func (b *kumaSpec) http() bool {
 	}
 	b.add("body", m.Body)
 	if len(m.AcceptedStatus) > 0 && !(len(m.AcceptedStatus) == 1 && m.AcceptedStatus[0] == "200-299") {
-		b.add("expect", strings.Join(m.AcceptedStatus, ","))
+		b.add("expect", kumaStatus(m.AcceptedStatus))
 	}
 	switch m.Type {
 	case "keyword":
@@ -808,6 +818,22 @@ func (b *kumaSpec) http() bool {
 	b.httpHeaders()
 	b.httpProxy()
 	return true
+}
+
+// kumaStatus is the list of status codes a check accepts. Uptime Kuma takes
+// a range up to 999 for "any answer"; HTTP has none above 599.
+func kumaStatus(codes []string) string {
+	out := make([]string, len(codes))
+	for i, c := range codes {
+		out[i] = strings.TrimSpace(c)
+		lo, hi, ok := strings.Cut(out[i], "-")
+		if n, err := strconv.Atoi(strings.TrimSpace(hi)); ok && err == nil && n > 599 && n <= 999 {
+			if from, err := strconv.Atoi(strings.TrimSpace(lo)); err == nil && from <= 599 {
+				out[i] = strconv.Itoa(from) + "-599"
+			}
+		}
+	}
+	return strings.Join(out, ",")
 }
 
 // jsonCheck carries a JSON path and what is expected there. A path

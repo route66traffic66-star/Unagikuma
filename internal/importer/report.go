@@ -128,24 +128,13 @@ func (r *Result) applyCeiling() {
 		drop := map[string]bool{}
 		for _, n := range capped {
 			drop[n] = true
-			delete(r.PushTokens, n)
 		}
-		for si := range r.sections {
-			recs := r.sections[si].recs[:0]
-			for _, rec := range r.sections[si].recs {
-				if drop[rec.Name] && config.IsMonitorType(rec.Type) {
-					for _, o := range rec.Opts {
-						for _, sn := range secretRefs(o.Value) {
-							delete(r.Secrets, sn)
-						}
-					}
-					continue
-				}
-				recs = append(recs, rec)
+		r.takeOut(drop, func(rec config.RecordSpec) bool { return config.IsMonitorType(rec.Type) })
+		for i := range r.sections {
+			for j := range r.sections[i].recs {
+				r.forget(&r.sections[i].recs[j], drop)
 			}
-			r.sections[si].recs = recs
 		}
-		r.Monitors -= len(capped)
 	}
 	r.TotalAfter = r.totalNow + kept
 	r.Info = append(r.Info, fmt.Sprintf("Monitors after this import: %d. The monitor limit is %d.", r.TotalAfter, r.totalLimit))
@@ -204,7 +193,13 @@ func (r *Result) pauseImportedMonitors() {
 // records, the counts and the notes.
 func (r *Result) finish() {
 	r.pauseImportedMonitors()
+	r.fit()
+	refused := r.leaveOutInvalid(r.check)
 	r.applyCeiling()
+	if len(r.sections) > 0 && refused == "" {
+		refused = r.leaveOutInvalid(r.check) // what named a monitor past the limit
+	}
+	r.refused = refused
 	r.Blocked = r.ActivationError() != nil
 	r.Records = nil
 	for i := range r.sections {

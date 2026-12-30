@@ -186,6 +186,11 @@ func (a *App) validators() config.Options {
 	return c
 }
 
+// CheckOptions are the checks of a configuration that need no running
+// installation: "unagikuma check", an import from the command line and the
+// server at its start apply the same ones.
+func CheckOptions() config.Options { return checkOptions(Options{}) }
+
 // checkOptions are the checks that need no open database.
 func checkOptions(o Options) config.Options {
 	return config.Options{
