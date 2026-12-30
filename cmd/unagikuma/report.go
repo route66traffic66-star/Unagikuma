@@ -72,11 +72,7 @@ func runReport(args []string) error {
 	if path == "" {
 		path = config.PathIn(*data)
 	}
-	var cfg *config.Config
-	if src, err := os.ReadFile(path); err == nil {
-		_, cfg, _ = config.Load(path, src, config.Options{})
-	}
-	rep, err := app.PostmortemFrom(st, cfg, id, *lang, time.Local)
+	rep, err := app.PostmortemFrom(st, id, *lang, time.Local, app.ConfigsIn(*data, path)...)
 	if errors.Is(err, postmortem.ErrNotFound) {
 		return fmt.Errorf("incident %d not found in %s", id, *data)
 	}

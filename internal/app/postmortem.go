@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/githubflyideas/unagikuma/internal/config"
@@ -10,11 +12,22 @@ import (
 )
 
 // CoverageOf says what a configured monitor checks, for the incident
-// report; nil cfg or an unknown monitor gives an unknown coverage.
-func CoverageOf(cfg *config.Config, monitor string) postmortem.Coverage {
-	if cfg == nil || monitor == "" {
-		return postmortem.Coverage{}
+// report; one that none of the configurations has gives an unknown
+// coverage. The shared configuration comes before the site's own, as a
+// name both have is the shared one's.
+func CoverageOf(monitor string, cfgs ...*config.Config) postmortem.Coverage {
+	for _, cfg := range cfgs {
+		if cfg == nil || monitor == "" {
+			continue
+		}
+		if c := coverageIn(cfg, monitor); c.Known {
+			return c
+		}
 	}
+	return postmortem.Coverage{}
+}
+
+func coverageIn(cfg *config.Config, monitor string) postmortem.Coverage {
 	for _, m := range cfg.Monitors {
 		if m.Name != monitor {
 			continue
@@ -54,7 +67,7 @@ func (a *App) Postmortem(id int64, lang string) (*postmortem.Report, error) {
 func (a *App) PostmortemFor(id int64, lang string, ownChangesOnly bool) (*postmortem.Report, error) {
 	return postmortem.Build(a.store, id, postmortem.Options{
 		Lang: a.ReportLang(lang), Location: a.opts.Location, Now: time.Now(),
-		Coverage: CoverageOf(a.cfg.current().Config, a.incidentMonitor(id)), OwnChangesOnly: ownChangesOnly,
+		Coverage: CoverageOf(a.incidentMonitor(id), a.EffectiveConfig(), a.appliedSiteLocal()), OwnChangesOnly: ownChangesOnly,
 	})
 }
 
@@ -65,9 +78,31 @@ func (a *App) incidentMonitor(id int64) string {
 	return ""
 }
 
+// ConfigsIn reads the configurations a data directory runs, for a command
+// that works on it without the server: the shared one (a member's is its
+// master's, path the file otherwise) and the site's own.
+func ConfigsIn(dir, path string) []*config.Config {
+	if _, err := os.Stat(filepath.Join(dir, agentFile)); err == nil {
+		if p := filepath.Join(dir, replicaDir, replicaConfig); fileExists(p) {
+			path = p
+		}
+	}
+	var out []*config.Config
+	for _, p := range []string{path, filepath.Join(dir, SiteLocalFile)} {
+		if text, err := os.ReadFile(p); err == nil {
+			_, cfg, _, _ := config.LoadUsable(p, text, config.Options{})
+			out = append(out, cfg)
+		}
+	}
+	return out
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
 // PostmortemFrom builds a report straight from a data directory's store
-// and configuration (the command line, with the server running or not).
-func PostmortemFrom(st *store.Store, cfg *config.Config, id int64, lang string, loc *time.Location) (*postmortem.Report, error) {
+// and configurations, the shared one and the site's own (the command line,
+// with the server running or not).
+func PostmortemFrom(st *store.Store, id int64, lang string, loc *time.Location, cfgs ...*config.Config) (*postmortem.Report, error) {
 	if lang == "" {
 		lang, _ = st.Setting("message_lang")
 	}
@@ -78,5 +113,5 @@ func PostmortemFrom(st *store.Store, cfg *config.Config, id int64, lang string, 
 	if inc, err := st.Incident(id); err == nil && inc != nil {
 		mon = inc.Monitor
 	}
-	return postmortem.Build(st, id, postmortem.Options{Lang: lang, Location: loc, Now: time.Now(), Coverage: CoverageOf(cfg, mon)})
+	return postmortem.Build(st, id, postmortem.Options{Lang: lang, Location: loc, Now: time.Now(), Coverage: CoverageOf(mon, cfgs...)})
 }
