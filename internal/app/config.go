@@ -25,6 +25,9 @@ type Banner struct {
 	Message string              `json:"message"` // English fallback; the UI translates by code
 	Serial  uint32              `json:"serial,omitempty"`
 	Diags   []config.Diagnostic `json:"diagnostics,omitempty"`
+	// onDisk: it speaks of a file on disk that does not run, and goes
+	// when the file is again what runs.
+	onDisk bool
 }
 
 // ConfigState is the active configuration.
@@ -41,6 +44,11 @@ func (c ConfigState) ETag() string { return fmt.Sprintf(`"%d-%s"`, c.Serial, c.S
 
 // ErrConflict means the file changed since the caller read it.
 var ErrConflict = errors.New("configuration changed in the meantime")
+
+// ErrHandEdited refuses a change while monitors.conf on disk holds an edit
+// that does not run (its revision was not raised, or it has errors): the
+// change is made on the text that runs, so writing it would wipe the edit.
+var ErrHandEdited = errors.New("monitors.conf was edited on the server and the edit is not applied; saving here would overwrite it. Apply it (raise its revision) or undo it, then save again")
 
 // ErrReadonly means the configuration file cannot be written.
 var ErrReadonly = errors.New("configuration file is read-only")
@@ -73,7 +81,10 @@ type configManager struct {
 	app  *App
 	path string
 	mu   sync.Mutex
-	cur  ConfigState
+	// editMu lines up structured changes: each is made on the text the one
+	// before it left, instead of losing the race for it. Taken before mu.
+	editMu sync.Mutex
+	cur    ConfigState
 	// capExempt > 0 while a change the monitor limit does not govern
 	// applies: an import (the import ceiling governs it) or the gateway
 	// seeding (its monitors never count). The node limit always holds.
@@ -149,7 +160,7 @@ func (cm *configManager) load() error {
 			return &InvalidError{Diags: diags}
 		}
 		cm.cur = ConfigState{Text: sn.Text, SHA: shaOf([]byte(sn.Text)), Serial: cfg2.Serial, File: f2, Config: cfg2}
-		cm.banner = &Banner{Kind: "error", Code: "invalid", Message: "monitors.conf has errors; running the last good version", Diags: diags}
+		cm.banner = &Banner{Kind: "error", Code: "invalid", Message: "monitors.conf has errors; running the last good version", Diags: diags, onDisk: true}
 		cm.logDiags("monitors.conf has errors; running the last good version", diags)
 		cm.touchStamp()
 		return nil
@@ -166,7 +177,7 @@ func (cm *configManager) load() error {
 			f2, cfg2, d2 := config.Load(cm.path, []byte(sn.Text), cm.app.validators())
 			if !config.HasErrors(d2) && cm.app.nodeCapDiag(cfg2) == nil {
 				cm.cur = ConfigState{Text: sn.Text, SHA: shaOf([]byte(sn.Text)), Serial: cfg2.Serial, File: f2, Config: cfg2}
-				cm.banner = &Banner{Kind: "error", Code: d.Code, Message: d.Msg + "; the last version runs on", Diags: []config.Diagnostic{*d}}
+				cm.banner = &Banner{Kind: "error", Code: d.Code, Message: d.Msg + "; the last version runs on", Diags: []config.Diagnostic{*d}, onDisk: true}
 				cm.app.log.Error("monitors.conf is past the node limit; running the last version within it", "err", d.Msg)
 				cm.touchStamp()
 				return nil
@@ -188,7 +199,7 @@ func (cm *configManager) load() error {
 				if !config.HasErrors(d2) {
 					if d := cm.app.capDiag(cfg2, cfg, false); d != nil {
 						cm.cur = ConfigState{Text: sn.Text, SHA: shaOf([]byte(sn.Text)), Serial: cfg2.Serial, File: f2, Config: cfg2}
-						cm.banner = &Banner{Kind: "error", Code: d.Code, Message: d.Msg + "; the last version runs on", Diags: []config.Diagnostic{*d}}
+						cm.banner = &Banner{Kind: "error", Code: d.Code, Message: d.Msg + "; the last version runs on", Diags: []config.Diagnostic{*d}, onDisk: true}
 						cm.app.log.Error("monitors.conf grew past the licence limit while stopped; running the last version", "err", d.Msg)
 						cm.touchStamp()
 						return nil
@@ -321,17 +332,24 @@ func (cm *configManager) apply(text []byte, f *config.File, cfg *config.Config, 
 // Save validates and applies new text written from the UI or API. The
 // serial is bumped automatically when the caller did not raise it.
 func (cm *configManager) save(text []byte, ifMatch, author, message string, client map[string]any) (ConfigState, error) {
-	return cm.saveRenamed(text, ifMatch, author, message, nil, client)
+	return cm.saveRenamed(text, ifMatch, author, message, nil, client, true)
 }
 
 // saveRenamed is save for an edit that renamed monitors (old → new).
 // client is the sign-in and browser a change from the web or the API came
-// from (nil otherwise), for the audit log.
-func (cm *configManager) saveRenamed(text []byte, ifMatch, author, message string, renames map[string]string, client map[string]any) (ConfigState, error) {
+// from (nil otherwise), for the audit log. whole: the text replaces the
+// file whatever it holds; otherwise it was made from the text that runs,
+// and a file on disk that says something else is a conflict.
+func (cm *configManager) saveRenamed(text []byte, ifMatch, author, message string, renames map[string]string, client map[string]any, whole bool) (ConfigState, error) {
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
 	if ifMatch != "" && ifMatch != cm.cur.ETag() {
 		return cm.cur, ErrConflict
+	}
+	if !whole {
+		if b, err := os.ReadFile(cm.path); err == nil && shaOf(b) != cm.cur.SHA {
+			return cm.cur, ErrConflict
+		}
 	}
 	f, diags := config.Parse(cm.path, text)
 	if config.HasErrors(diags) {
@@ -374,14 +392,20 @@ func (cm *configManager) saveRenamed(text []byte, ifMatch, author, message strin
 // The change runs on the current text; if another save lands in between,
 // it runs again on the newer text, so two people editing different
 // records both succeed (a change can still refuse, e.g. a stale If-Match).
+// An edit made by hand is applied first, or else the change is refused.
 func (cm *configManager) edit(author, message string, client map[string]any, change func(f *config.File) error) (ConfigState, error) {
+	cm.editMu.Lock()
+	defer cm.editMu.Unlock()
 	for attempt := 0; ; attempt++ {
-		cur := cm.current()
+		cur, err := cm.settled()
+		if err != nil {
+			return cur, err
+		}
 		f, _ := config.Parse(cm.path, []byte(cur.Text))
 		if err := change(f); err != nil {
 			return cur, err
 		}
-		st, err := cm.saveRenamed(f.Bytes(), cur.ETag(), author, message, f.Renamed, client)
+		st, err := cm.saveRenamed(f.Bytes(), cur.ETag(), author, message, f.Renamed, client, false)
 		if errors.Is(err, ErrConflict) && attempt < 3 {
 			continue
 		}
@@ -390,6 +414,27 @@ func (cm *configManager) edit(author, message string, client map[string]any, cha
 		}
 		return st, err
 	}
+}
+
+// settled is the running configuration once the file on disk is the same:
+// an edit by hand that nobody has looked at yet is taken now, and one that
+// does not run is ErrHandEdited.
+func (cm *configManager) settled() (ConfigState, error) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	text, err := os.ReadFile(cm.path)
+	if err != nil || shaOf(text) == cm.cur.SHA {
+		return cm.cur, nil // a missing file is written anew
+	}
+	cm.touchStamp()
+	cm.take(text)
+	if shaOf(text) == cm.cur.SHA {
+		return cm.cur, nil
+	}
+	if cm.banner != nil {
+		return cm.cur, fmt.Errorf("%w (%s)", ErrHandEdited, cm.banner.Message)
+	}
+	return cm.cur, ErrHandEdited
 }
 
 // check polls the file and applies external edits under the serial rules.
@@ -408,9 +453,21 @@ func (cm *configManager) check() {
 	}
 	cm.stat = fileStamp{fi.Size(), fi.ModTime()}
 	text, err := os.ReadFile(cm.path)
-	if err != nil || shaOf(text) == cm.cur.SHA {
+	if err != nil {
 		return
 	}
+	if shaOf(text) == cm.cur.SHA {
+		if cm.banner != nil && cm.banner.onDisk && !cm.inRepair {
+			cm.setBanner(nil) // the edit it spoke of was undone
+		}
+		return
+	}
+	cm.take(text)
+}
+
+// take applies the text found on disk, or says in a banner why it does not
+// run (lock held).
+func (cm *configManager) take(text []byte) {
 	f, cfg, diags := config.Load(cm.path, text, cm.app.validators())
 	switch {
 	case config.HasErrors(diags):
@@ -423,15 +480,15 @@ func (cm *configManager) check() {
 			if cm.banner != nil && cm.banner.Code == "invalid_first" {
 				msg = cm.banner.Message
 			}
-			cm.setBanner(&Banner{Kind: "error", Code: "invalid_first", Message: msg, Diags: diags})
+			cm.setBanner(&Banner{Kind: "error", Code: "invalid_first", Message: msg, Diags: diags, onDisk: true})
 		} else {
-			cm.setBanner(&Banner{Kind: "error", Code: "invalid", Message: "monitors.conf has errors; the previous version keeps running", Diags: diags})
+			cm.setBanner(&Banner{Kind: "error", Code: "invalid", Message: "monitors.conf has errors; the previous version keeps running", Diags: diags, onDisk: true})
 		}
 		cm.logDiags("monitors.conf has errors; the previous version keeps running", diags)
 	case cfg.Serial == cm.cur.Serial:
-		cm.setBanner(&Banner{Kind: "warning", Code: "serial_not_bumped", Message: "monitors.conf changed but the revision was not increased", Serial: cfg.Serial})
+		cm.setBanner(&Banner{Kind: "warning", Code: "serial_not_bumped", Message: "monitors.conf changed but the revision was not increased", Serial: cfg.Serial, onDisk: true})
 	case config.CheckSerial(cfg.Serial, cm.cur.Serial) != nil:
-		cm.setBanner(&Banner{Kind: "warning", Code: "serial_lower", Message: config.CheckSerial(cfg.Serial, cm.cur.Serial).Error(), Serial: cfg.Serial})
+		cm.setBanner(&Banner{Kind: "warning", Code: "serial_lower", Message: config.CheckSerial(cfg.Serial, cm.cur.Serial).Error(), Serial: cfg.Serial, onDisk: true})
 	default:
 		// The file an import just wrote is exempt from the monitor
 		// limit (the import ceiling already held it), never from the
@@ -444,7 +501,7 @@ func (cm *configManager) check() {
 			d = cm.app.capDiag(cm.cur.Config, cfg, skipMonitors)
 		}
 		if d != nil {
-			cm.setBanner(&Banner{Kind: "error", Code: d.Code, Message: d.Msg, Diags: []config.Diagnostic{*d}})
+			cm.setBanner(&Banner{Kind: "error", Code: d.Code, Message: d.Msg, Diags: []config.Diagnostic{*d}, onDisk: true})
 		} else {
 			cm.logDiags("monitors.conf loaded with warnings", diags)
 			_ = cm.apply(text, f, cfg, "file", "", "", nil, nil)

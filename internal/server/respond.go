@@ -31,10 +31,13 @@ const (
 	CodeConflict       = "conflict"
 	CodeChanged        = "record_changed" // If-Match failed: someone else changed the record
 	CodeConfigReadonly = "config_readonly"
-	CodeRateLimited    = "rate_limited"
-	CodeSetupRequired  = "setup_required"
-	CodeInternal       = "internal"
-	CodeTooLarge       = "too_large"
+	// CodeConfigNotApplied: monitors.conf on disk has an edit that does
+	// not run, and the change would overwrite it.
+	CodeConfigNotApplied = "config_not_applied"
+	CodeRateLimited      = "rate_limited"
+	CodeSetupRequired    = "setup_required"
+	CodeInternal         = "internal"
+	CodeTooLarge         = "too_large"
 	// CodeMethodNotAllowed: the address exists, but not with this method
 	// (the Allow header lists the ones it takes).
 	CodeMethodNotAllowed = "method_not_allowed"

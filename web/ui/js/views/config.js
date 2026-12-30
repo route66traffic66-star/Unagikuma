@@ -147,6 +147,10 @@ function EditTab() {
 
 function HistoryTab() {
   const h = useFetch(() => get('/config/history?limit=100'), []);
+  // While the file on the server does not say what runs (an edit by hand
+  // that is not applied), the running version can be restored as well.
+  const cur = useFetch(() => get('/config'), []);
+  const strayed = !!(cur.data && cur.data.banner);
   const [diff, setDiff] = useState(null);
   const show = async (serial) => {
     try {
@@ -160,7 +164,7 @@ function HistoryTab() {
       const r = await post('/config/rollback', { serial });
       toast(t('ui.config.saved', { serial: r.serial }));
       setDiff(null);
-      h.reload();
+      h.reload(); cur.reload();
     } catch (e) { toastError(e); }
   };
   if (!h.data) return h.error ? html`<${ErrorBox} error=${h.error} />` : html`<${Loading} />`;
@@ -172,7 +176,7 @@ function HistoryTab() {
       <td class="nowrap small">${fmtTime(s.at)}</td>
       <td class="small">${t('ui.config.src.' + s.source)}${s.author ? ' · ' + s.author : ''}</td>
       <td class="small">${s.message || ''}${s.summary ? html`<div class="muted">${Object.entries(s.summary).filter(([, v]) => v).map(([k, v]) => `${t('ui.change.' + k)} ${v}`).join(' · ')}</div>` : ''}</td>
-      <td class="right nowrap">${i > 0 && html`<button class="btn sm" onClick=${() => show(s.serial)}>${t('ui.config.diff')}</button> <button class="btn sm" onClick=${() => rollback(s.serial)}>${t('ui.config.rollback')}</button>`}</td>
+      <td class="right nowrap">${i > 0 && html`<button class="btn sm" onClick=${() => show(s.serial)}>${t('ui.config.diff')}</button> `}${(i > 0 || strayed) && html`<button class="btn sm" onClick=${() => rollback(s.serial)}>${t('ui.config.rollback')}</button>`}</td>
     </tr>`)}</tbody>
   </table></div>
   ${diff && html`<${Modal} wide title=${t('ui.config.diff_title', { serial: diff.serial })} onClose=${() => setDiff(null)} footer=${html`

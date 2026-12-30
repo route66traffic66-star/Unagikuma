@@ -885,6 +885,8 @@ func (s *Server) configError(err error) error {
 		return &APIError{Status: http.StatusConflict, Code: CodeConflict, Message: err.Error()}
 	case errors.Is(err, config.ErrNameTaken):
 		return &APIError{Status: http.StatusConflict, Code: CodeConflict, Message: err.Error()}
+	case errors.Is(err, app.ErrHandEdited):
+		return &APIError{Status: http.StatusConflict, Code: CodeConfigNotApplied, Message: err.Error()}
 	case errors.Is(err, app.ErrReadonly):
 		return &APIError{Status: http.StatusConflict, Code: CodeConfigReadonly, Message: err.Error()}
 	}
