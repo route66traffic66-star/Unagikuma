@@ -37,6 +37,10 @@ var keyFiles = []string{"unagikuma.key", "cluster-ca.crt", "cluster-ca.key", "cl
 // configEntry is the configuration file's name in an archive.
 const configEntry = "monitors.conf"
 
+// siteEntry is this site's own configuration, in the data directory and in
+// an archive of the whole installation.
+const siteEntry = "local.monitors.conf"
+
 // DB writes a consistent copy of a database ("core" or "history").
 type DB func(ctx context.Context, which string, w io.Writer) error
 
@@ -46,6 +50,9 @@ type Options struct {
 	ConfigPath string // monitors.conf
 	Config     []byte // written instead of the file at ConfigPath when set
 	History    bool   // include history.db (can be large)
+	// SiteLocal includes this site's own configuration. The copy that the
+	// other members of a cluster fetch leaves it out: it is not theirs.
+	SiteLocal bool
 	// Passphrase encrypts the archive and adds the secret key and the
 	// cluster CA; without one they are left out.
 	Passphrase string
@@ -136,6 +143,13 @@ func Write(ctx context.Context, w io.Writer, db DB, o Options) (Manifest, error)
 	if err := add(configEntry, 0o640, conf); err != nil {
 		return m, err
 	}
+	if o.SiteLocal {
+		if p := filepath.Join(o.DataDir, siteEntry); exists(p) {
+			if err := add(siteEntry, 0o600, file(p)); err != nil {
+				return m, err
+			}
+		}
+	}
 	for _, k := range idFiles {
 		p := filepath.Join(o.DataDir, k)
 		if _, err := os.Stat(p); err != nil {
@@ -175,6 +189,8 @@ func Write(ctx context.Context, w io.Writer, db DB, o Options) (Manifest, error)
 	return m, nil
 }
 
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
 // Restore unpacks an archive into dataDir (the configuration file to
 // configPath). Archives made before 2.6 name it monitors.bind.
 // Existing files are replaced only with force. The server must not run.
@@ -198,7 +214,7 @@ func Restore(r io.Reader, dataDir, configPath, passphrase string, force bool) (m
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return m, err
 	}
-	u := &unpacker{in: cin, dataDir: dataDir, configPath: configPath, m: &m, allowed: map[string]bool{"core.db": true, "history.db": true, configEntry: true, "manifest.json": true}}
+	u := &unpacker{in: cin, dataDir: dataDir, configPath: configPath, m: &m, allowed: map[string]bool{"core.db": true, "history.db": true, configEntry: true, siteEntry: true, "manifest.json": true}}
 	for _, k := range append(keyFiles, idFiles...) {
 		u.allowed[k] = true
 	}

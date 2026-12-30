@@ -949,7 +949,7 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) (any, error) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="unagikuma-%s.%s"`, s.now().Format("20060102-150405"), ext))
 	_, err := backup.Write(r.Context(), w, s.app.Store().BackupDB, backup.Options{
-		DataDir: s.app.DataDir(), ConfigPath: s.app.ConfigPath(), History: req.History, Passphrase: req.Passphrase,
+		DataDir: s.app.DataDir(), ConfigPath: s.app.ConfigPath(), SiteLocal: true, History: req.History, Passphrase: req.Passphrase,
 		Instance: s.app.Instance(), Version: s.app.Version(), Now: s.now(),
 	})
 	if err != nil {

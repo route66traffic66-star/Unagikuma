@@ -64,7 +64,7 @@ func runBackup(args []string) error {
 		return err
 	}
 	m, err := backup.Write(context.Background(), f, st.BackupDB, backup.Options{
-		DataDir: *data, ConfigPath: *cfgPath, History: *history, Passphrase: pass, Version: version, Now: now,
+		DataDir: *data, ConfigPath: *cfgPath, SiteLocal: true, History: *history, Passphrase: pass, Version: version, Now: now,
 	})
 	if cerr := f.Close(); err == nil {
 		err = cerr

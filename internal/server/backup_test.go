@@ -10,12 +10,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/githubflyideas/unagikuma/internal/app"
 	"github.com/githubflyideas/unagikuma/internal/backup"
 )
 
 func TestBackupDownloads(t *testing.T) {
 	e := newEnv(t, testBind, nil)
 	e.setup()
+	if _, diags, err := e.app.SetSiteLocal("router IN PING 192.0.2.1\n", "t"); err != nil || len(diags) > 0 {
+		t.Fatal(diags, err)
+	}
 	fetch := func(method, body string) []byte {
 		t.Helper()
 		req, _ := http.NewRequest(method, e.ts.URL+"/api/v1/backup?history=1", strings.NewReader(body))
@@ -35,7 +39,7 @@ func TestBackupDownloads(t *testing.T) {
 	plain := fetch("GET", "")
 	dst := t.TempDir()
 	m, err := backup.Restore(bytes.NewReader(plain), dst, filepath.Join(dst, "monitors.conf"), "", false)
-	if err != nil || m.Keys || len(m.Files) != 4 { // databases, monitors.conf, installation number
+	if err != nil || m.Keys || len(m.Files) != 5 { // databases, monitors.conf, this site's own, installation number
 		t.Fatalf("plain: %v %+v", err, m)
 	}
 	enc := fetch("POST", `{"passphrase":"long enough"}`)
@@ -46,6 +50,9 @@ func TestBackupDownloads(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(m.Files, ","), "cluster-ca.key") || !strings.Contains(strings.Join(m.Files, ","), "unagikuma.key") {
 		t.Fatalf("keys missing: %v", m.Files)
+	}
+	if b, err := os.ReadFile(filepath.Join(dst, app.SiteLocalFile)); err != nil || !strings.Contains(string(b), "router IN PING") {
+		t.Fatalf("this site's own configuration: %q %v", b, err)
 	}
 	if c := e.do("POST", "/api/v1/backup", map[string]any{"passphrase": "short"}, nil); c != 400 {
 		t.Fatalf("short passphrase: %d", c)
