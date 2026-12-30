@@ -268,11 +268,19 @@ func (s *Server) pageURL(sp *config.StatusPage) string {
 	return strings.TrimSuffix(s.app.BaseURL(), "/") + sp.Path
 }
 
+// subscribable reports whether the page takes subscriptions: its mails hold
+// a link to it, which needs an address that works from outside. That is
+// not guessed from the request: whoever sends one would choose where the
+// link in somebody else's mail goes.
+func (s *Server) subscribable(sp *config.StatusPage) bool {
+	return sp.Subscribe != "" && strings.Contains(s.pageURL(sp), "://")
+}
+
 // ---- public: subscriptions and feed ----
 
 func (s *Server) subscribe(w http.ResponseWriter, r *http.Request) {
 	sp := s.pageFor(r)
-	if sp == nil || sp.Subscribe == "" {
+	if sp == nil || !s.subscribable(sp) {
 		writeError(w, notFound("status page subscriptions"))
 		return
 	}
