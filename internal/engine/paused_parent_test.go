@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -81,11 +79,7 @@ func TestAResumedParentThatWorksReleasesItsChildren(t *testing.T) {
 	s.down["gw"] = false
 	s.edit("gw", func(m *MonitorSpec) { m.Paused = false })
 	s.run(time.Minute)
-	got := strings.Fields(s.kinds("ops"))
-	slices.Sort(got) // the last two go out together
-	if want := "PROBLEM:gw PROBLEM:web RECOVERY:gw"; strings.Join(got, " ") != want {
-		t.Fatalf("ops has received %q, want %q", got, want)
-	}
+	s.wantAll("ops", "PROBLEM:gw PROBLEM:web RECOVERY:gw")
 }
 
 // The dependency is taken away while the server is stopped: the child is

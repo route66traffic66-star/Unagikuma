@@ -207,6 +207,16 @@ func (s *stage) want(ch, kinds string) {
 	}
 }
 
+// wantAll is want for messages that go out together, in any order: sorted.
+func (s *stage) wantAll(ch, kinds string) {
+	s.t.Helper()
+	got := strings.Fields(s.kinds(ch))
+	slices.Sort(got)
+	if strings.Join(got, " ") != kinds {
+		s.t.Fatalf("at %s %s has received %q, want %q", s.now.Format("15:04:05"), ch, got, kinds)
+	}
+}
+
 func (s *stage) edit(name string, f func(*MonitorSpec)) {
 	s.cfg.Monitors = slices.Clone(s.cfg.Monitors)
 	for i := range s.cfg.Monitors {

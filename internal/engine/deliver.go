@@ -173,6 +173,16 @@ func (d *Delivery) Unused() bool {
 	return len(d.Steps) > 0
 }
 
+// reached reports a delivery that some channel has taken already.
+func (d *Delivery) reached() bool {
+	for _, s := range d.Steps {
+		if s.State == StepOK {
+			return true
+		}
+	}
+	return false
+}
+
 // Status reports the overall state without considering pauses. Skipped
 // steps count neither way: a delivery whose channels are all outside their
 // periods is done, one with failures and no success has failed.

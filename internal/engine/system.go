@@ -207,9 +207,11 @@ func (e *Engine) onLocalNet(ev LocalNetEvent, now time.Time) {
 	if inc := e.system[SystemLocalNetwork]; inc != nil {
 		since = inc.State.OpenedAt
 	}
-	// What was queued while nothing could be sent describes a network that
-	// is back: drop it. The re-checks say what is really failing.
-	dropped := e.dropQueued(since.Add(-e.cfg.Tunables.Duration("localnet.backdate")), now)
+	wait := delay + spread + timeout + e.cfg.Tunables.Duration("engine.round-grace") + 2*time.Second
+	// What was queued about these monitors while nothing could be sent
+	// describes a network that is back: drop it. The re-checks say what is
+	// really failing.
+	dropped := e.dropQueued(names, since.Add(-e.cfg.Tunables.Duration("localnet.backdate")), now.Add(wait), now)
 	if inc := e.system[SystemLocalNetwork]; inc != nil {
 		// "The network is down", still queued, would arrive after it is back.
 		e.expireNotices(inc, now)
@@ -219,7 +221,6 @@ func (e *Engine) onLocalNet(ev LocalNetEvent, now time.Time) {
 	if inc := e.system[SystemAllFailed]; inc != nil && inc.State.Open() && !inc.State.OpenedAt.Before(since) && !inc.State.told() {
 		e.closeSystemQuietly(SystemAllFailed, now, "")
 	}
-	wait := delay + spread + timeout + e.cfg.Tunables.Duration("engine.round-grace") + 2*time.Second
 	back := now
 	if !ev.Back.IsZero() && ev.Back.Before(now) && ev.Back.After(since) {
 		back = ev.Back
@@ -359,12 +360,31 @@ func (e *Engine) backdate(a Anomaly, now time.Time) {
 	}
 }
 
-// dropQueued discards the undelivered monitor notices created since
-// from, returning how many there were.
-func (e *Engine) dropQueued(from, now time.Time) int {
+// dropQueued discards the undelivered problem notices created since from
+// about the monitors the outage hid, returning how many there were. What
+// is still failing once they were checked again, at recheck, is told then.
+// The other monitors were judged all along (a machine in the same office
+// that broke meanwhile): their notices are true and go out, and so do the
+// recoveries.
+func (e *Engine) dropQueued(hidden []string, from, recheck, now time.Time) int {
+	hid := make(map[string]bool, len(hidden))
+	for _, name := range hidden {
+		hid[name] = true
+	}
 	n := 0
 	for id, in := range e.intents {
-		if in.System || in.CreatedAt.Before(from) {
+		if in.System || in.CreatedAt.Before(from) || in.Kind == string(NoticeRecovery) || in.Delivery.reached() {
+			continue
+		}
+		var tells []*Incident
+		hides := false
+		for _, i := range in.about() {
+			if inc := e.incidents[i]; inc != nil {
+				tells = append(tells, inc)
+				hides = hides || hid[inc.Monitor]
+			}
+		}
+		if len(tells) > 0 && !hides {
 			continue
 		}
 		in.State, in.UpdatedAt = IntentDropped, now
@@ -372,6 +392,25 @@ func (e *Engine) dropQueued(from, now time.Time) int {
 		delete(e.intents, id)
 		e.decideIntent(in, LedDropped, "queued during a local outage: replaced by its summary")
 		n++
+		for _, inc := range tells {
+			if !inc.State.Open() {
+				continue
+			}
+			if in.Kind == string(NoticeEscalate) {
+				inc.State.Escalated = max(0, inc.State.Escalated-1)
+			} else if hid[inc.Monitor] {
+				inc.State.PutOff(recheck)
+			} else {
+				inc.State.PutOff(now)
+			}
+			e.saveIncident(inc)
+		}
+		for _, name := range in.back { // a summary that told of recoveries too
+			if inc := e.byMonitor[name]; inc != nil && inc.State.told() {
+				inc.State.OweRecovery(now)
+				e.saveIncident(inc)
+			}
+		}
 	}
 	return n
 }
