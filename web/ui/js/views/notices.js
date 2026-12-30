@@ -4,6 +4,7 @@
 import { html, useState, useMemo } from '../lib.js';
 import { t, fmtTime } from '../i18n.js';
 import { get, post, del, put, me, listOf } from '../api.js';
+import { markdownHTML } from '../notice-md.js';
 import { useFetch, Loading, ErrorBox, Empty, Field, Modal, toast, toastError, errText, confirmDialog, Copy, capChars } from '../ui.js';
 
 const SEVERITIES = ['info', 'minor', 'major', 'maintenance'];
@@ -26,31 +27,6 @@ function toISO(v) {
     ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], m[6] ? +m[6] : 0)
     : new Date(v);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
-}
-
-// markdownHTML renders a small, escaped markdown subset for the preview.
-export function markdownHTML(src) {
-  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const inline = (s) => esc(s)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  const lines = String(src || '').replace(/\r\n/g, '\n').split('\n');
-  const out = [];
-  let list = null;
-  const flush = () => { if (list) { out.push(`<ul>${list}</ul>`); list = null; } };
-  for (const line of lines) {
-    const m = /^(#{1,3})\s+(.*)$/.exec(line);
-    if (m) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); continue; }
-    if (/^>\s?/.test(line)) { flush(); out.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`); continue; }
-    if (/^[-*]\s+/.test(line)) { list = (list || '') + `<li>${inline(line.replace(/^[-*]\s+/, ''))}</li>`; continue; }
-    if (!line.trim()) { flush(); continue; }
-    flush();
-    out.push(`<p>${inline(line)}</p>`);
-  }
-  flush();
-  return out.join('') || `<p class="muted">${esc('')}</p>`;
 }
 
 function wrapSel(el, before, after) {

@@ -6,6 +6,7 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -122,7 +123,7 @@ func statusFirstScreen(body []byte, lang string) string {
 		b.WriteString(`<div class="banner notice ` + cls + `"><div class="spacer"><div class="row"><b>` + e(a.Title) + `</b><div class="spacer"></div><span class="small muted">` +
 			tr("ui.pub.sev."+a.Severity) + `</span></div>`)
 		if a.Body != "" {
-			b.WriteString(`<div class="pre">` + e(a.Body) + `</div>`)
+			b.WriteString(`<div class="notice-body">` + noticeHTML(a.Body) + `</div>`)
 		}
 		b.WriteString(`</div></div>`)
 	}
@@ -176,4 +177,52 @@ func pctText(r *float64) string {
 	}
 	v := float64(int64(*r*10000)) / 100
 	return strconv.FormatFloat(v, 'f', 2, 64) + "%"
+}
+
+// What noticeHTML knows of Markdown, as web/ui/js/notice-md.js has it
+// (\s there takes the wide space of Chinese and Japanese too).
+var (
+	mdHeadRe   = regexp.MustCompile(`^(#{1,3})[\s\p{Z}]+(.*)$`)
+	mdQuoteRe  = regexp.MustCompile(`^>[\s\p{Z}]?`)
+	mdItemRe   = regexp.MustCompile(`^[-*][\s\p{Z}]+`)
+	mdCodeRe   = regexp.MustCompile("`([^`]+)`")
+	mdStrongRe = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	mdEmRe     = regexp.MustCompile(`\*([^*]+)\*`)
+	mdLinkRe   = regexp.MustCompile(`\[([^\]]+)\]\((https?:[^)\s\p{Z}]+)\)`)
+	mdEscape   = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
+)
+
+// noticeHTML renders the Markdown of an announcement's text; everything
+// else in it is escaped.
+func noticeHTML(src string) string {
+	inline := func(s string) string {
+		s = mdCodeRe.ReplaceAllString(mdEscape.Replace(s), "<code>$1</code>")
+		s = mdStrongRe.ReplaceAllString(s, "<strong>$1</strong>")
+		s = mdEmRe.ReplaceAllString(s, "<em>$1</em>")
+		return mdLinkRe.ReplaceAllString(s, `<a href="$2" target="_blank" rel="noopener">$1</a>`)
+	}
+	var out, list strings.Builder
+	flush := func() {
+		if list.Len() > 0 {
+			out.WriteString("<ul>" + list.String() + "</ul>")
+			list.Reset()
+		}
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n") {
+		if at := mdItemRe.FindString(line); at != "" {
+			list.WriteString("<li>" + inline(line[len(at):]) + "</li>")
+			continue
+		}
+		flush()
+		if m := mdHeadRe.FindStringSubmatch(line); m != nil {
+			h := "h" + strconv.Itoa(len(m[1])) + ">"
+			out.WriteString("<" + h + inline(m[2]) + "</" + h)
+		} else if at := mdQuoteRe.FindString(line); at != "" {
+			out.WriteString("<blockquote>" + inline(line[len(at):]) + "</blockquote>")
+		} else if strings.TrimSpace(line) != "" {
+			out.WriteString("<p>" + inline(line) + "</p>")
+		}
+	}
+	flush()
+	return out.String()
 }

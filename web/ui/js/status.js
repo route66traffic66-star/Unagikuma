@@ -4,6 +4,7 @@ import { t, setLang, detectLang, loadLanguages, fmtZonedTime as fmtTime } from '
 import { Beats, pct, useInterval } from './ui.js';
 import { applyPublicTheme } from './styles.js';
 import { Headline } from './headline.js';
+import { markdownHTML } from './notice-md.js';
 // uptimeLine is "24h 99.9% · 7d 99.8%"; a window with no history yet says
 // so in words ("collecting") instead of a dash, and so does a monitor
 // with none at all.
@@ -25,11 +26,11 @@ const postJSON = async (url, body) => {
 function Notice({ a }) {
   if (a.resolved_at) {
     return html`<li><b>${a.title}</b> <span class="small muted">${t('ui.pub.resolved', { time: fmtTime(a.resolved_at) })}</span>
-      ${a.body && html`<div class="small pre">${a.body}</div>`}</li>`;
+      ${a.body && html`<div class="small notice-body" dangerouslySetInnerHTML=${{ __html: markdownHTML(a.body) }}></div>`}</li>`;
   }
   return html`<div class=${'banner notice ' + (SEV[a.severity] || 'info')}><div class="spacer">
     <div class="row"><b>${a.title}</b><div class="spacer"></div><span class="small muted">${t('ui.pub.sev.' + a.severity)} · ${fmtTime(a.updated_at)}</span></div>
-    ${a.body && html`<div class="pre">${a.body}</div>`}</div></div>`;
+    ${a.body && html`<div class="notice-body" dangerouslySetInnerHTML=${{ __html: markdownHTML(a.body) }}></div>`}</div></div>`;
 }
 
 function Subscribe({ name }) {
