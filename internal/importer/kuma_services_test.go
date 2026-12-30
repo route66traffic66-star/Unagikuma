@@ -57,6 +57,18 @@ func TestKumaServices(t *testing.T) {
 		{"rabbitmq", `"type":"rabbitmq","rabbitmqNodes":["https://r1.example:15672/","https://r2.example:15672/"],"rabbitmqUsername":"u","rabbitmqPassword":"PW"`, "HTTP", "https://r1.example:15672/api/health/checks/alarms/", nil, "u:PW", false, "first one"},
 		{"websocket", `"type":"websocket-upgrade","url":"wss://w.example/live?x=1"`, "WEBSOCKET", "w.example:443", map[string]string{"tls": "yes", "path": "/live?x=1"}, "", false, ""},
 
+		{"sql server judged", `"type":"sqlserver","databaseConnectionString":"server=db.example;uid=sa;pwd=PW;encrypt=false","databaseQuery":"SELECT count(*) FROM t;","conditions":[{"type":"expression","id":"1","andOr":"and","variable":"result","operator":"lt","value":"5"}]`, "MSSQL", "db.example", map[string]string{"user": "sa", "query": "SELECT count(*) FROM t;", "crit": ">=5"}, "PW", false, ""},
+		{"mysql password of its own", `"type":"mysql","databaseConnectionString":"mysql://mon@db.example/app","radiusPassword":"PW"`, "MYSQL", "db.example:3306", map[string]string{"user": "mon", "database": "app"}, "PW", false, ""},
+		{"mysql password twice", `"type":"mysql","databaseConnectionString":"mysql://mon:old@db.example/app","radiusPassword":"PW"`, "MYSQL", "db.example:3306", map[string]string{"user": "mon", "database": "app"}, "PW", false, ""},
+		{"mysql query", `"type":"mysql","databaseConnectionString":"mysql://mon:PW@db.example/app","databaseQuery":"SHOW STATUS"`, "MYSQL", "db.example:3306", map[string]string{"user": "mon", "database": "app"}, "PW", false, "the query Uptime Kuma ran is not carried over"},
+		{"postgres judged", `"type":"postgres","databaseConnectionString":"postgres://u:PW@db.example/app","databaseQuery":"select count(*) from jobs","conditions":"[{\"type\":\"expression\",\"variable\":\"result\",\"operator\":\"equals\",\"value\":\"0\"}]"`, "POSTGRES", "db.example:5432", map[string]string{"user": "u", "database": "app", "query": "select count(*) from jobs", "crit": "!=0"}, "PW", false, ""},
+		{"postgres text", `"type":"postgres","databaseConnectionString":"postgres://u:PW@db.example/app","databaseQuery":"select state from jobs","conditions":[{"type":"expression","variable":"result","operator":"equals","value":"done"}]`, "POSTGRES", "db.example:5432", map[string]string{"user": "u", "database": "app"}, "PW", true, "result equals “done”"},
+		{"postgres query that writes", `"type":"postgres","databaseConnectionString":"postgres://u:PW@db.example/app","databaseQuery":"delete from jobs returning 1","conditions":[{"type":"expression","variable":"result","operator":"equals","value":"1"}]`, "POSTGRES", "db.example:5432", map[string]string{"user": "u", "database": "app"}, "PW", true, "Its conditions"},
+		{"dns record", `"type":"dns","hostname":"example.com","dns_resolve_server":"192.0.2.1","port":5353,"dns_resolve_type":"A","conditions":[{"type":"group","andOr":"and","children":[{"type":"expression","variable":"record","operator":"equals","value":"192.0.2.9"}]}]`, "DNS", "192.0.2.1:5353", map[string]string{"query": "example.com", "expect": "192.0.2.9"}, "", false, ""},
+		{"dns text", `"type":"dns","hostname":"example.com","dns_resolve_server":"192.0.2.1","dns_resolve_type":"TXT","conditions":[{"type":"expression","variable":"record","operator":"contains","value":"v=spf1"}]`, "DNS", "192.0.2.1", map[string]string{"query": "example.com", "qtype": "TXT", "expect": "v=spf1"}, "", false, ""},
+		{"dns mail", `"type":"dns","hostname":"example.com","dns_resolve_server":"192.0.2.1","dns_resolve_type":"MX","conditions":[{"type":"expression","variable":"record","operator":"equals","value":"mx.example"}]`, "DNS", "192.0.2.1", map[string]string{"query": "example.com", "qtype": "MX", "expect": "mx.example"}, "", false, "must contain it"},
+		{"dns several", `"type":"dns","hostname":"example.com","dns_resolve_server":"192.0.2.1","dns_resolve_type":"A","conditions":[{"type":"expression","andOr":"and","variable":"record","operator":"equals","value":"192.0.2.9"},{"type":"expression","andOr":"or","variable":"record","operator":"starts_with","value":"10."}]`, "DNS", "192.0.2.1", map[string]string{"query": "example.com"}, "", true, "record equals “192.0.2.9” or record starts with “10.”"},
+		{"mqtt conditions", `"type":"mqtt","hostname":"b.example","mqttTopic":"t","mqttSuccessMessage":"on","conditions":[{"type":"expression","variable":"message","operator":"contains","value":"on"}]`, "MQTT", "b.example", map[string]string{"topic": "t", "keyword": "on"}, "", true, "message contains “on”"},
 		{"snmp", `"type":"snmp","hostname":"s.example","port":161,"snmpOid":".1.3.6.1.2.1.1.3.0","snmpVersion":"2c","radiusPassword":"PW","jsonPathOperator":">=","expectedValue":"5"`, "SNMP", "s.example", map[string]string{"oid": "1.3.6.1.2.1.1.3.0", "expect-num": ">= 5"}, "PW", false, ""},
 		{"snmp text", `"type":"snmp","hostname":"s.example","snmpOid":"1.3.6","jsonPathOperator":"==","expectedValue":"up"`, "SNMP", "s.example", map[string]string{"oid": "1.3.6", "expect": "up"}, "", false, ""},
 		{"snmp contains", `"type":"snmp","hostname":"s.example","snmpOid":"1.3.6","jsonPathOperator":"contains","expectedValue":"up"`, "SNMP", "s.example", map[string]string{"oid": "1.3.6"}, "", true, "contains up"},
@@ -103,7 +115,7 @@ func TestKumaServices(t *testing.T) {
 					t.Errorf("%s = %q, want %q (%v)", k, m.Opts[k], v, m.Opts)
 				}
 			}
-			for _, k := range []string{"tls", "ssl", "database", "mechanism", "auth-source", "expect", "expect-num"} {
+			for _, k := range []string{"tls", "ssl", "database", "mechanism", "auth-source", "expect", "expect-num", "query", "crit"} {
 				if c.want[k] == "" && m.Opts[k] != "" {
 					t.Errorf("unexpected %s=%s", k, m.Opts[k])
 				}
@@ -124,5 +136,27 @@ func TestKumaServices(t *testing.T) {
 				t.Errorf("imported again: %d monitors, %v", again.Monitors, err)
 			}
 		})
+	}
+}
+
+// Uptime Kuma names the kind of a body itself, unless a header of the
+// monitor does.
+func TestKumaContentType(t *testing.T) {
+	for _, c := range []struct{ m, want string }{
+		{`"body":"{}"`, "application/json"},
+		{`"body":"{}","httpBodyEncoding":"json","headers":"{\"X-A\":\"1\"}"`, "application/json"},
+		{`"body":"a=1","httpBodyEncoding":"form"`, "application/x-www-form-urlencoded"},
+		{`"body":"<a/>","httpBodyEncoding":"xml"`, "text/xml; charset=utf-8"},
+		{`"body":"{}","headers":"{\"CONTENT-type\":\"text/plain\"}"`, "text/plain"},
+		{`"body":""`, ""},
+	} {
+		data := `{"version":"2.0","notificationList":[],"monitorList":[{"id":1,"name":"m1","type":"http","url":"https://a.example/","method":"POST","interval":60,` + c.m + `}]}`
+		res, err := Kuma([]byte(data), nil, Options{Now: testNow})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := optMap(recOf(res, "m1").Opts)["header.content-type"]; got != c.want {
+			t.Errorf("%s: Content-Type %q, want %q", c.m, got, c.want)
+		}
 	}
 }

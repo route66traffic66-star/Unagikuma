@@ -297,6 +297,9 @@ func gatusConditions(m *adapterMonitor, conditions []string) {
 	for _, c := range conditions {
 		cs.one(strings.TrimSpace(c))
 	}
+	if !cs.statusTouched && m.typ == "HTTP" {
+		m.expect = "100-599" // Gatus takes any answer when no condition names [STATUS]
+	}
 	if cs.statusTouched && m.typ == "HTTP" {
 		if exp, ok := statusExpect(cs.codes); ok {
 			m.expect = exp
@@ -523,8 +526,8 @@ func statusExpect(set []bool) (string, bool) {
 }
 
 // connected maps [CONNECTED]: on a ping or TCP endpoint it is the
-// check itself; on HTTP and DNS endpoints a successful reply already
-// proves it. Only its inverted form cannot be carried.
+// check itself; on HTTP and DNS endpoints any reply proves it. Only its
+// inverted form cannot be carried.
 func (cs *gatusCond) connected(cond string) {
 	g := gatusConnRe.FindStringSubmatch(cond)
 	if (g[1] == "==") == (g[2] == "true") {

@@ -75,7 +75,7 @@ shop-tls                               1m IN HTTP      https://shop.example.com/
 ssh-bastion                            2m IN TCP       10.0.0.5:22 title="SSH bastion" retry=1m attempts=1 timeout=48s disabled=yes policy=notify-wecom-bot
 steam-game-server                      1m IN STEAM     steam.example.com:27015 title="Steam game server" retry=1m attempts=1 timeout=48s disabled=yes
 tailscale-node                         1m IN TAILSCALE node1 title="Tailscale node" retry=1m attempts=1 timeout=48s disabled=yes
-webhook-receiver-post                  1m IN HTTP      https://hooks.example.com/in title="Webhook receiver POST" method=POST body="{\"ping\":true}" expect=200-299,301,302 insecure=yes no-follow=yes retry=1m attempts=1 timeout=48s disabled=yes policy=notify-webhook-custom-body
+webhook-receiver-post                  1m IN HTTP      https://hooks.example.com/in title="Webhook receiver POST" method=POST body="{\"ping\":true}" expect=200-299,301,302 insecure=yes no-follow=yes header.content-type=application/json retry=1m attempts=1 timeout=48s disabled=yes policy=notify-webhook-custom-body
 
 ; --- Maintenance windows (from Uptime Kuma)
 weekly-patch-window IN MAINT "Weekly patch window" select=name:login-page,website every=sun start=02:00 duration=2h

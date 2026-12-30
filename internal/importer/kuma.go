@@ -203,6 +203,8 @@ type kumaMonitor struct {
 	SNMPVersion      string          `json:"snmpVersion"`
 	SNMPOID          string          `json:"snmpOid"`
 	RadiusPassword   string          `json:"radiusPassword"`
+	BodyEncoding     string          `json:"httpBodyEncoding"`
+	Conditions       kumaConditions  `json:"conditions"`
 	kumaServices
 }
 
@@ -695,6 +697,7 @@ func (k *kumaImport) monitorSpec(m *kumaMonitor, it *Item) *config.RecordSpec {
 	if !b.byType() {
 		return nil
 	}
+	b.conditions()
 	b.common()
 	if b.pause {
 		b.opts = append(b.opts, config.Opt{Key: "disabled", Value: "yes"})
@@ -896,14 +899,11 @@ func (b *kumaSpec) httpAuth() {
 
 func (b *kumaSpec) httpHeaders() {
 	raw := b.m.Headers
-	if raw == "" || raw == "{}" || raw == "null" {
-		return
-	}
 	var h map[string]any
-	if json.Unmarshal([]byte(raw), &h) != nil {
+	if raw != "" && json.Unmarshal([]byte(raw), &h) != nil {
 		b.degraded("Its request headers are not valid JSON and were left out.", "Add them by hand as header.NAME=value.")
-		return
 	}
+	b.contentType(h)
 	keys := make([]string, 0, len(h))
 	for key := range h {
 		keys = append(keys, key)
@@ -921,6 +921,21 @@ func (b *kumaSpec) httpHeaders() {
 			b.add(hkey, v)
 		}
 	}
+}
+
+// contentType names the body's kind, as Uptime Kuma does by itself: many
+// interfaces refuse a body without it. A header of the monitor's own wins.
+func (b *kumaSpec) contentType(own map[string]any) {
+	if b.m.Body == "" {
+		return
+	}
+	for name := range own {
+		if strings.EqualFold(name, "Content-Type") {
+			return
+		}
+	}
+	kind := map[string]string{"": "application/json", "json": "application/json", "form": "application/x-www-form-urlencoded", "xml": "text/xml; charset=utf-8"}[b.m.BodyEncoding]
+	b.add("header.content-type", kind)
 }
 
 func (b *kumaSpec) httpProxy() {
@@ -1004,8 +1019,14 @@ func (b *kumaSpec) database() bool {
 	for _, kv := range extra {
 		b.add(kv[0], kv[1])
 	}
+	if m.Type == "mysql" && m.RadiusPassword != "" {
+		password = m.RadiusPassword // its own field, before the one in the string
+	}
 	if password != "" {
 		b.add("password", b.k.secret(b.name, "password", password))
+	}
+	if m.Type != "redis" {
+		b.query()
 	}
 	return true
 }
@@ -1813,7 +1834,7 @@ func existingChecks(cfg *config.Config) map[string]string {
 		typ, target := m.Written, m.Target
 		if m.Written != "UDP" && m.UDP != nil {
 			target = m.UDP.Host // DNS, NTP, SNMP: the address as written
-			if p := strconv.Itoa(m.UDP.Port); m.Written != "DNS" && p != udpPorts[m.Written] {
+			if p := strconv.Itoa(m.UDP.Port); p != udpPorts[m.Written] {
 				target = net.JoinHostPort(m.UDP.Host, p)
 			}
 		}

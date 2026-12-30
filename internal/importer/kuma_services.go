@@ -334,6 +334,7 @@ func (b *kumaSpec) sqlserver() bool {
 	user := firstOf(c, "user id", "uid", "user")
 	if user == "" {
 		b.degraded("It has no SQL Server login (Windows authentication is not supported): the check ends at the server's greeting.", "Set user= and password= of a SQL Server login.")
+		b.query()
 		return true
 	}
 	b.add("user", user)
@@ -351,9 +352,7 @@ func (b *kumaSpec) sqlserver() bool {
 	if yes(c["encrypt"], true) && !yes(c["trustservercertificate"], false) {
 		b.add("ssl", "yes")
 	}
-	if q := strings.Join(strings.Fields(strings.TrimSuffix(strings.TrimSpace(m.DBQuery), ";")), " "); q != "" && !strings.EqualFold(q, "select 1") {
-		b.it.attention("It signs in and runs SELECT 1; the query Uptime Kuma ran is not carried over.", "Set query= to a SELECT that returns one number to have it judged.")
-	}
+	b.query()
 	return true
 }
 

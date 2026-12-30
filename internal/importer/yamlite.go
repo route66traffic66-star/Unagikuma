@@ -458,7 +458,7 @@ func (p *yparser) scalar(s string, no, depth int) (*ynode, error) {
 		return p.alias(s, no)
 	}
 	if s != "" && (s[0] == '[' || s[0] == '{') {
-		f := &flow{s: s, no: no, p: p}
+		f := &flow{s: p.flowText(s), no: no, p: p}
 		n, err := f.value(depth)
 		if err != nil {
 			return nil, err
@@ -504,6 +504,45 @@ func plainOrQuoted(s string, no int) (*ynode, error) {
 		return &ynode{kind: yScalar, value: strings.ReplaceAll(inner, "''", "'"), quoted: true}, nil
 	}
 	return &ynode{kind: yScalar, value: s}, nil
+}
+
+// flowText is a flow collection whose first line is s, with the lines it
+// goes on over: up to the bracket that closes it.
+func (p *yparser) flowText(s string) string {
+	var q byte
+	level := 0
+	open := func(line string) bool {
+		for i := 0; i < len(line); i++ {
+			c := line[i]
+			switch {
+			case q != 0:
+				if c == '\\' && q == '"' {
+					i++
+				} else if c == q {
+					q = 0
+				}
+			case (c == '"' || c == '\'') && (i == 0 || strings.IndexByte(" [{,:", line[i-1]) >= 0):
+				q = c
+			case c == '[' || c == '{':
+				level++
+			case c == ']' || c == '}':
+				level--
+			}
+		}
+		return level > 0 || q != 0
+	}
+	if !open(s) {
+		return s
+	}
+	var all strings.Builder
+	all.WriteString(s)
+	for more := true; more && p.pos < len(p.lines); p.pos++ {
+		if line := p.lines[p.pos].text; line != "" {
+			all.WriteString(" " + line)
+			more = open(line)
+		}
+	}
+	return all.String()
 }
 
 // flow parses [a, b] and {k: v} collections on one line.

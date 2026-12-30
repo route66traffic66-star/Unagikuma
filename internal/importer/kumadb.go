@@ -179,9 +179,11 @@ func kumaDBMonitors(db *sql.DB, monitors []row) []kumaMonitor {
 			ExpiryNotify: flag(r.bool("expiry_notification")), Notifications: notifOf[id], Tags: tagsOf[id],
 			AuthMethod: r.str("auth_method"), Bearer: r.str("bearer_token"), JSONOp: r.str("json_path_operator"), PushToken: r.str("push_token"),
 			SNMPVersion: r.str("snmp_version"), SNMPOID: r.str("snmp_oid"), RadiusPassword: r.str("radius_password"),
-			ProxyID: r.optInt("proxy_id"), DockerHost: r.optInt("docker_host"), Parent: r.optInt("parent"),
+			BodyEncoding: r.str("http_body_encoding"),
+			ProxyID:      r.optInt("proxy_id"), DockerHost: r.optInt("docker_host"), Parent: r.optInt("parent"),
 			kumaServices: kumaDBServices(r),
 		}
+		_ = m.Conditions.UnmarshalJSON([]byte(r.str("conditions")))
 		if n := r.optInt("maxredirects"); n != nil {
 			v := int(*n)
 			m.MaxRedirects = &v
