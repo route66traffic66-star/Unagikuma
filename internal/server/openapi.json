@@ -822,6 +822,11 @@
           "escalated": {
             "type": "integer"
           },
+          "again_at": {
+            "description": "The first failed check since the problem came back, when it did; its messages count from there.",
+            "format": "date-time",
+            "type": "string"
+          },
           "failed_at": {
             "description": "The first failed check of this problem, some attempts before it was confirmed (opened_at); absent when it is not known.",
             "format": "date-time",

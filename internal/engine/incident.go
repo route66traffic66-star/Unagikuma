@@ -34,8 +34,9 @@ func (e *Engine) policy(name string) PolicySpec {
 func (e *Engine) monitorFailed(m *MonitorSpec, rt *monRuntime, pol PolicySpec, now time.Time) {
 	prev := e.byMonitor[m.Name]
 	var prevState *IncidentState
+	var resolved time.Time
 	if prev != nil {
-		prevState = &prev.State
+		prevState, resolved = &prev.State, prev.State.ResolvedAt
 	}
 	e.dropWaitingRecovery(prev, now)
 	st, notices, events := Fail(prevState, now, reasonClass(rt.LastReason), pol.Notify)
@@ -46,6 +47,8 @@ func (e *Engine) monitorFailed(m *MonitorSpec, rt *monRuntime, pol PolicySpec, n
 		if prev != nil {
 			e.retireIncident(prev)
 		}
+	} else if rt.FailSince.After(resolved) && rt.FailSince.Before(now) {
+		inc.State.AgainAt = rt.FailSince
 	}
 	inc.Reason, inc.Detail = rt.LastReason, rt.LastDetail
 	inc.openClass = reasonClass(rt.LastReason)

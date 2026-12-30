@@ -90,9 +90,12 @@ type IncidentState struct {
 
 	// OpenedAt is when the failure was confirmed; FailedAt is its first
 	// failed check, some attempts earlier (zero when it is not known).
-	OpenedAt   time.Time `json:"opened_at,omitzero"`
-	FailedAt   time.Time `json:"failed_at,omitzero"`
-	HardAt     time.Time `json:"hard_at,omitzero"`     // latest entry into HARD
+	OpenedAt time.Time `json:"opened_at,omitzero"`
+	FailedAt time.Time `json:"failed_at,omitzero"`
+	HardAt   time.Time `json:"hard_at,omitzero"` // latest entry into HARD
+	// AgainAt is the first failed check since the problem came back, when
+	// it did: it was fine between its two failures.
+	AgainAt    time.Time `json:"again_at,omitzero"`
 	ResolvedAt time.Time `json:"resolved_at,omitzero"` // zero while open
 	Closed     bool      `json:"closed,omitzero"`      // reopen window passed after resolution
 
@@ -146,8 +149,12 @@ type IncidentState struct {
 }
 
 // Since is when the problem began, as people are told it: with the first
-// check that failed, not with the one that confirmed it.
+// check that failed, not with the one that confirmed it, and the last time
+// it came back, not counting the time it was fine.
 func (s *IncidentState) Since() time.Time {
+	if !s.AgainAt.IsZero() {
+		return s.AgainAt
+	}
 	if !s.FailedAt.IsZero() && s.FailedAt.Before(s.OpenedAt) {
 		return s.FailedAt
 	}
@@ -240,7 +247,7 @@ func Fail(prev *IncidentState, now time.Time, reasonClass string, p NotifyPolicy
 	s = prev
 	upFor := now.Sub(s.ResolvedAt)
 	s.ResolvedAt, s.SummaryDue, s.Owed = time.Time{}, time.Time{}, false
-	s.HardAt = now
+	s.HardAt, s.AgainAt = now, now
 	s.ReopenCount++
 	events = append(events, IncidentReopened)
 	if ReasonChanged(s, reasonClass, p) {

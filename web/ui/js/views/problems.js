@@ -78,8 +78,9 @@ function statusOf(inc) {
 // Notifications that reached someone; an incident from before this was kept counts the planned ones.
 const toldCount = (st) => (st.tracked ? st.told || 0 : st.notify_count || 0);
 
-// A problem began with the first check that failed; opened_at is when it was confirmed.
-const began = (inc) => new Date(inc.state.failed_at || inc.state.opened_at);
+// A problem began with the first check that failed (opened_at is when it was
+// confirmed); one that came back, with the first since then: it was fine between.
+const began = (inc) => new Date(inc.state.again_at || inc.state.failed_at || inc.state.opened_at);
 const since = (inc) => (Date.now() - began(inc)) / 1000;
 const lasted = (inc) => (new Date(inc.state.resolved_at) - began(inc)) / 1000;
 
