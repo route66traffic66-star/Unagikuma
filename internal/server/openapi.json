@@ -2113,6 +2113,10 @@
           "timeout_s": {
             "type": "integer"
           },
+          "timeout_text": {
+            "description": "node-timeout= as written, empty when the default applies.",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -2144,6 +2148,7 @@
           "probe",
           "policy",
           "timeout_s",
+          "timeout_text",
           "anchors",
           "anchors_text",
           "online",

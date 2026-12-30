@@ -90,8 +90,18 @@ func (s *Server) channels(w http.ResponseWriter, r *http.Request) (any, error) {
 		if c.System {
 			opts["system"] = "yes"
 		}
-		if c.NoReport {
+		switch {
+		case c.NoReport:
 			opts["report"] = "no"
+		case c.ReportSet:
+			opts["report"] = "yes"
+		}
+		// Not in the form, which sends back what it was given.
+		if c.RetriesSet {
+			opts["retries"] = strconv.Itoa(c.Retries)
+		}
+		if c.Rate != "" {
+			opts["rate"] = c.Rate
 		}
 		used := []string{}
 		for _, p := range cfg.Policies {

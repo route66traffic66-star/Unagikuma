@@ -23,6 +23,7 @@ type nodeView struct {
 	TimeoutS    int                 `json:"timeout_s"`
 	Anchors     map[string][]string `json:"anchors"`
 	AnchorsText string              `json:"anchors_text"` // as written in monitors.conf
+	TimeoutText string              `json:"timeout_text"` // node-timeout= as written, "" when the default applies
 	Self        bool                `json:"self,omitempty"`
 	Standby     string              `json:"standby,omitempty"` // address it takes over at
 	ETag        string              `json:"etag,omitempty"`
@@ -89,13 +90,13 @@ func (s *Server) nodeViews() []nodeView {
 	seenMaster := false
 	for _, n := range cfg.Nodes {
 		v := nodeView{Name: n.Name, Title: n.Description, Region: n.Region, Probe: n.Probe, Policy: n.Policy,
-			TimeoutS: int(n.NodeTimeout.Seconds()), Anchors: map[string][]string{"lan": orEmptyOf(n.AnchorsLAN), "wan": orEmptyOf(n.AnchorsWAN)}, AnchorsText: n.Opts["anchors"],
+			TimeoutS: int(n.NodeTimeout.Seconds()), Anchors: map[string][]string{"lan": orEmptyOf(n.AnchorsLAN), "wan": orEmptyOf(n.AnchorsWAN)}, AnchorsText: n.Opts["anchors"], TimeoutText: n.Opts["node-timeout"],
 			Standby: n.Standby, ETag: s.recordETags()[n.Name]}
 		if n.Name == cfg.MName {
 			seenMaster = true
 		}
 		if n.Name == selfName {
-			self.Title, self.Region, self.Probe, self.Anchors, self.AnchorsText, self.Policy, self.Standby, self.ETag = v.Title, v.Region, v.Probe, v.Anchors, v.AnchorsText, v.Policy, v.Standby, v.ETag
+			self.Title, self.Region, self.Probe, self.Anchors, self.AnchorsText, self.TimeoutText, self.Policy, self.Standby, self.ETag = v.Title, v.Region, v.Probe, v.Anchors, v.AnchorsText, v.TimeoutText, v.Policy, v.Standby, v.ETag
 			continue
 		}
 		applyStatus(&v, n.Name)

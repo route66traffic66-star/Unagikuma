@@ -55,7 +55,7 @@ export function Nodes({ embedded }) {
 
 // NodeEdit changes a node's record in monitors.conf.
 function NodeEdit({ n, onClose }) {
-  const [f, setF] = useState({ title: n.title || '', region: n.region || '', probe: n.probe, policy: n.self ? '' : (n.policy === 'system' ? '' : n.policy), anchors: n.anchors_text || '', timeout: '', standby: n.standby || '' });
+  const [f, setF] = useState({ title: n.title || '', region: n.region || '', probe: n.probe, policy: n.policy === 'system' ? '' : n.policy || '', anchors: n.anchors_text || '', timeout: n.timeout_text || '', standby: n.standby || '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = async (e) => {
     e.preventDefault();
