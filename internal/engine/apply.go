@@ -111,8 +111,11 @@ func (e *Engine) apply(cfg Config) {
 			// definition (edited, then paused and resumed before its first
 			// round): check at once. The last check plus the interval would
 			// leave it PENDING for a whole interval, or for ever when the
-			// last check is from before the edit.
+			// last check is from before the edit. What was planned
+			// before that is off, not late: the rounds of a pause were
+			// not missed by an overloaded host.
 			due = now.Add(firstDelay)
+			rt.Due = due
 		default:
 			due = rt.LastCheck.Add(e.intervalFor(m, rt))
 			if old, ok := e.sched.Due(m.Name); ok && old.Before(due) {

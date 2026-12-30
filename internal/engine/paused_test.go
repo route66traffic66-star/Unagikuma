@@ -95,3 +95,22 @@ func TestResumeSchedulesAtOnce(t *testing.T) {
 		t.Fatalf("a plain re-apply moved the due time to %s", time.Until(due).Round(time.Second))
 	}
 }
+
+// The rounds a monitor did not run while it was paused are not missed ones:
+// the first round after the resume was counted as minutes late, and the host
+// was called overloaded.
+func TestResumingIsNoOverload(t *testing.T) {
+	s := newStage(t, "2026-12-01 10:00:00", []string{"web", "db"}, []string{"ops"}, func(c *Config) {
+		for i := range c.Monitors {
+			c.Monitors[i].Interval = 30 * time.Second
+		}
+	}).begin()
+	s.run(2 * time.Minute)
+	s.edit("web", func(m *MonitorSpec) { m.Paused = true })
+	s.run(10 * time.Minute)
+	s.edit("web", func(m *MonitorSpec) { m.Paused = false })
+	s.run(3 * time.Minute)
+	if got := s.notices("ops"); len(got) != 0 {
+		t.Fatalf("told: %q", got)
+	}
+}
