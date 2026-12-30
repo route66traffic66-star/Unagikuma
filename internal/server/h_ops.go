@@ -577,7 +577,7 @@ func (s *Server) configValidate(w http.ResponseWriter, r *http.Request) (any, er
 			s.log.Info("config validate", "diag", d.Error())
 		}
 	}
-	diff := config.UnifiedDiff(s.app.Config().Text, req.Text)
+	diff := config.UnifiedDiff(s.app.EffectiveConfigState().Text, req.Text)
 	if readOnly(r) {
 		// The diff quotes the current configuration, whose text is
 		// administrators only; diagnostics and the change list remain.
@@ -607,7 +607,7 @@ func (s *Server) configDiff(w http.ResponseWriter, r *http.Request) (any, error)
 	get := func(k string) (string, error) {
 		v := r.URL.Query().Get(k)
 		if v == "" || v == "current" {
-			return s.app.Config().Text, nil
+			return s.app.EffectiveConfigState().Text, nil
 		}
 		n, err := strconv.ParseUint(v, 10, 32)
 		if err != nil {

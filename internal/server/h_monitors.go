@@ -252,6 +252,21 @@ func (s *Server) findMonitor(name string) *config.Monitor {
 	return s.app.SiteLocalMonitor(name)
 }
 
+// runningMonitors are the monitors of the configuration this site runs
+// and of its own zone, each name once.
+func (s *Server) runningMonitors() []*config.Monitor {
+	cfg := s.app.EffectiveConfig()
+	out := slices.Clone(cfg.Monitors)
+	if lc := s.app.SiteLocalConfig(); lc != nil {
+		for _, m := range lc.Monitors {
+			if cfg.FindMonitor(m.Name) == nil {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
 func (s *Server) isSiteLocal(name string) bool {
 	return s.app.EffectiveConfig().FindMonitor(name) == nil && s.app.SiteLocalMonitor(name) != nil
 }
@@ -1532,20 +1547,24 @@ func (s *Server) probeOnce(w http.ResponseWriter, r *http.Request) (any, error) 
 			return nil, errSecretAdmin
 		}
 	}
-	cur := s.app.Config()
+	// The configuration this site runs: on a member of a cluster, the
+	// master's, not the file from before it joined.
+	cur := s.app.EffectiveConfigState()
 	text := strings.TrimRight(cur.Text, "\n") + "\n" + spec.Render() + "\n"
-	if old := cur.Config.FindMonitor(spec.Name); old != nil {
+	if old := s.findMonitor(spec.Name); old != nil {
 		if !admin && !seesMonitor(r, old.Name) {
 			return nil, Errorf(http.StatusForbidden, CodeForbidden, "monitor is outside your allowed groups")
 		}
-		f, diags := config.Parse("monitors.conf", []byte(cur.Text))
-		if config.HasErrors(diags) {
-			return nil, s.monitorError(&app.InvalidError{Diags: diags}, spec)
+		if !s.isSiteLocal(spec.Name) {
+			f, diags := config.Parse("monitors.conf", []byte(cur.Text))
+			if config.HasErrors(diags) {
+				return nil, s.monitorError(&app.InvalidError{Diags: diags}, spec)
+			}
+			if err := f.UpsertRecord(spec); err != nil {
+				return nil, s.monitorError(err, spec)
+			}
+			text = string(f.Bytes())
 		}
-		if err := f.UpsertRecord(spec); err != nil {
-			return nil, s.monitorError(err, spec)
-		}
-		text = string(f.Bytes())
 	}
 	cfg, diags := s.app.ValidateConfig([]byte(text))
 	if config.HasErrors(diags) {
@@ -1607,10 +1626,10 @@ func (s *Server) sameCheck(w http.ResponseWriter, r *http.Request) (any, error) 
 		Same []mon `json:"same"`
 		Host int   `json:"host"`
 	}{Same: []mon{}}
-	cur := s.app.Config()
+	cur := s.app.EffectiveConfigState()
 	spec := req.spec()
 	spec.Name = "same-check-draft"
-	for cur.Config.FindMonitor(spec.Name) != nil {
+	for s.findMonitor(spec.Name) != nil {
 		spec.Name += "-"
 	}
 	text := strings.TrimRight(cur.Text, "\n") + "\n" + spec.Render() + "\n"
@@ -1620,7 +1639,7 @@ func (s *Server) sameCheck(w http.ResponseWriter, r *http.Request) (any, error) 
 		return out, nil // still being written
 	}
 	key, host := draft.CheckKey(), draft.HostKey()
-	for _, m := range cur.Config.Monitors {
+	for _, m := range s.runningMonitors() {
 		switch {
 		case m.Name == req.Exclude || m.Disabled || !seesMonitor(r, m.Name):
 		case key != "" && m.CheckKey() == key:
@@ -1668,9 +1687,9 @@ func (s *Server) quickadd(w http.ResponseWriter, r *http.Request) (any, error) {
 		Records []rec     `json:"records"`
 		Errors  []lineErr `json:"errors"`
 	}{Records: []rec{}, Errors: []lineErr{}}
-	cur := s.app.Config()
+	cur := s.app.EffectiveConfigState()
 	used := map[string]bool{}
-	for _, m := range cur.Config.Monitors {
+	for _, m := range s.runningMonitors() {
 		// An account limited to groups is not told, by a name taken, that
 		// a monitor of another group exists.
 		if seesMonitor(r, m.Name) {

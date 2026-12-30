@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -46,7 +47,22 @@ type env struct {
 	csrf string
 }
 
+// probeMethods records the HTTP method each check by hand was given, by target.
+var (
+	probeMethodsMu sync.Mutex
+	probeMethods   = map[string]string{}
+)
+
 func okProbe(ctx context.Context, s probe.Spec) probe.Result {
+	if s.Type == "HTTP" {
+		probeMethodsMu.Lock()
+		m := s.Opts["method"]
+		if m == "" {
+			m = "GET"
+		}
+		probeMethods[s.Target] = m
+		probeMethodsMu.Unlock()
+	}
 	if s.Type == "EXEC" {
 		return probe.Run(ctx, s) // local plugins, no network
 	}

@@ -695,7 +695,7 @@ func (a *App) ConfigPath() string { return a.cfg.path }
 // file system) into a system incident, so it does not go unnoticed.
 func (a *App) watchStorage() {
 	wh := a.store.WriteHealth()
-	failing := wh.Failing && a.now().Sub(wh.Since) >= a.Config().Config.Tunables.Duration("storage.write-alert")
+	failing := wh.Failing && a.now().Sub(wh.Since) >= a.EffectiveConfig().Tunables.Duration("storage.write-alert")
 	a.engine.StorageFailing(failing, wh.Since, wh.Error, wh.Lost)
 }
 

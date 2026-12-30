@@ -53,7 +53,7 @@ type Usage struct {
 
 // Usage counts nodes, accounts and monitors.
 func (a *App) Usage() Usage {
-	u := Usage{Nodes: CountNodes(a.Config().Config)}
+	u := Usage{Nodes: CountNodes(a.EffectiveConfig())}
 	u.Monitors = a.MonitorCap().Used // a node: the cluster's, from the master
 	if users, err := a.store.Users(); err == nil {
 		u.Users = len(users)

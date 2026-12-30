@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.10.12 — 2026-12-30
+
+**Fixed**
+- Members of a cluster answer from the configuration they run, as the master does: "test now" takes the cluster's `$DEFAULT` options, and an account or token limited to groups cannot test a shared or site-local monitor outside its groups there; the duplicate check and quick add see the shared monitors and the site's own, so quick add no longer proposes a name already taken; checking a configuration compares it with the running one, and so does the comparison with "current" in the history; the storage alert uses the cluster's `storage.write-alert`; the licence page counts the cluster's nodes.
+
 ## v3.10.11 — 2026-12-30
 
 **Fixed**

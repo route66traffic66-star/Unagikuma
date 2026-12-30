@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -154,5 +155,183 @@ win1    IN MAINT - select=* at="2026-12-29 02:00" duration=2h
 	a := list(alice)
 	if len(a.Machines) != 1 || a.Machines[0].Name != "127.0.0.8" || a.Machines[0].Total != 2 || !slices.Equal(a.Machines[0].Monitors, []string{"mweb1", "mweb2"}) {
 		t.Fatalf("member group-scoped machines = %+v, want Name=127.0.0.8 Total=2 Monitors=[mweb1 mweb2]", a.Machines)
+	}
+}
+
+// A member answers "test now", the duplicate check, quick add, the
+// configuration check and the history comparison from the configuration it
+// runs, and a group's account cannot test a shared monitor outside its
+// groups there either.
+func TestMemberChecksUseEffectiveConfig(t *testing.T) {
+	const targetURL = "http://192.0.2.10"
+
+	master := tlsEnv(t, `$FILE revision=2026102801 interval=1s retry=500ms timeout=300ms attempts=1
+$SET engine.first-round-delay=0s suspend.recheck-spread=0s api.login-rate=100/s notify.group-wait=1s
+`)
+	var jc struct {
+		Code string `json:"code"`
+	}
+	if c := master.do("POST", "/api/v1/cluster/join_codes", map[string]any{}, &jc); c != 200 {
+		t.Fatalf("join_codes: %d", c)
+	}
+	member := tlsEnv(t, `$FILE revision=2026102801 interval=1s retry=500ms timeout=300ms attempts=1
+$SET engine.first-round-delay=0s api.login-rate=100/s
+prejoin-stale IN HTTP http://127.0.0.8:1/stale
+`)
+	if c := member.do("POST", "/api/v1/cluster/join", map[string]any{"code": jc.Code, "node": "site2", "title": "Site 2"}, nil); c != 200 {
+		t.Fatalf("join: %d", c)
+	}
+	waitUntil(t, func() bool {
+		var st app.AgentState
+		member.do("GET", "/api/v1/cluster/agent", nil, &st)
+		return st.Member != nil && st.Status != nil && st.Status.Connected
+	})
+
+	var cur struct {
+		Text string `json:"text"`
+	}
+	if c := master.do("GET", "/api/v1/config", nil, &cur); c != 200 {
+		t.Fatalf("GET config: %d", c)
+	}
+	var nodeLines []string
+	for _, line := range strings.Split(cur.Text, "\n") {
+		if strings.Contains(line, " IN NODE ") {
+			nodeLines = append(nodeLines, line)
+		}
+	}
+	shared := `$FILE revision=2026123001 interval=1s retry=500ms timeout=300ms attempts=1
+$SET engine.first-round-delay=0s suspend.recheck-spread=0s api.login-rate=100/s notify.group-wait=1s
+` + strings.Join(nodeLines, "\n") + `
+log     IN CHANNEL log
+default IN POLICY chain=log
+$DEFAULT method=HEAD
+web1    IN HTTP ` + targetURL + `/web1 group=web
+web2    IN HTTP ` + targetURL + `/web2 group=web
+db1     IN HTTP ` + targetURL + `/web1 group=db
+`
+	if c := master.do("PUT", "/api/v1/config", map[string]any{"text": shared}, nil); c != 200 {
+		t.Fatalf("PUT config on master: %d", c)
+	}
+	waitUntil(t, func() bool {
+		cfg := member.app.EffectiveConfig()
+		return cfg != nil && cfg.FindMonitor("db1") != nil
+	})
+	if c := member.do("PUT", "/api/v1/cluster/site_local", map[string]any{"text": "loc1 IN HTTP " + targetURL + "/loc1 group=web\n"}, nil); c != 200 {
+		t.Fatalf("site-local configuration: %d", c)
+	}
+	waitUntil(t, func() bool { return member.app.SiteLocalMonitor("loc1") != nil })
+
+	// 1. "Test now" takes the cluster's $DEFAULT method=HEAD on a member.
+	probe := func(e *env, path string) string {
+		var res struct {
+			Evidence *struct {
+				RequestHex string `json:"request_hex"`
+			} `json:"evidence"`
+		}
+		if c := e.do("POST", "/api/v1/probe", map[string]any{"record": map[string]any{
+			"name": "draft-" + strings.TrimPrefix(path, "/"), "type": "HTTP", "target": targetURL + path}}, &res); c != 200 {
+			t.Fatalf("probe %s: %d", path, c)
+		}
+		probeMethodsMu.Lock()
+		defer probeMethodsMu.Unlock()
+		return probeMethods[targetURL+path]
+	}
+	if m, s := probe(master, "/m"), probe(member, "/s"); m != "HEAD" || s != "HEAD" {
+		t.Fatalf("probe method: master %q, member %q, want HEAD on both", m, s)
+	}
+
+	// 2. A group's account cannot test a shared or site-local monitor outside its groups on a member.
+	member.register()
+	if c := member.do("POST", "/api/v1/users", map[string]any{"username": "bob", "password": "secret123", "role": "operator", "groups": []string{"db"}}, nil); c != 200 {
+		t.Fatalf("create bob on member: %d", c)
+	}
+	bob := member.loginAs("bob", "secret123")
+	for _, name := range []string{"web1", "loc1"} {
+		if c := bob.do("POST", "/api/v1/probe", map[string]any{"record": map[string]any{
+			"name": name, "type": "HTTP", "target": targetURL + "/x", "opts": map[string]string{"group": "db"}}}, nil); c != http.StatusForbidden {
+			t.Errorf("bob testing %s on member: got %d, want 403", name, c)
+		}
+	}
+	if c := bob.do("POST", "/api/v1/probe", map[string]any{"record": map[string]any{
+		"name": "db1", "type": "HTTP", "target": targetURL + "/web1"}}, nil); c != 200 {
+		t.Errorf("bob testing db1 on member: got %d, want 200", c)
+	}
+
+	// 3. The duplicate check sees the shared monitors on a member.
+	type same struct {
+		Same []struct {
+			Name string `json:"name"`
+		} `json:"same"`
+		Host int `json:"host"`
+	}
+	var sm, ss same
+	body := map[string]any{"record": map[string]any{"type": "HTTP", "target": targetURL + "/web1"}}
+	master.do("POST", "/api/v1/monitors/same_check", body, &sm)
+	member.do("POST", "/api/v1/monitors/same_check", body, &ss)
+	names := func(x same) []string {
+		var out []string
+		for _, m := range x.Same {
+			out = append(out, m.Name)
+		}
+		return out
+	}
+	// loc1 is the member's own monitor on the same host.
+	if len(sm.Same) == 0 || !slices.Equal(names(sm), names(ss)) || ss.Host != sm.Host+1 {
+		t.Errorf("same_check: master %+v, member %+v", sm, ss)
+	}
+
+	// 4. Quick add on a member avoids the names of shared monitors.
+	type qa struct {
+		Records []struct {
+			Name string `json:"name"`
+		} `json:"records"`
+	}
+	var qm, qs qa
+	master.do("POST", "/api/v1/quickadd/parse", map[string]string{"text": targetURL + "/web1"}, &qm)
+	member.do("POST", "/api/v1/quickadd/parse", map[string]string{"text": targetURL + "/web1"}, &qs)
+	if len(qm.Records) != 1 || len(qs.Records) != 1 || qs.Records[0].Name != qm.Records[0].Name || member.app.EffectiveConfig().FindMonitor(qs.Records[0].Name) != nil {
+		t.Errorf("quickadd: master %+v, member %+v", qm.Records, qs.Records)
+	}
+
+	// 5. Checking the running configuration on a member shows no difference.
+	var eff struct {
+		Text string `json:"text"`
+	}
+	member.do("GET", "/api/v1/config", nil, &eff)
+	if !strings.Contains(eff.Text, "web1") {
+		t.Fatalf("member effective config: %q", eff.Text)
+	}
+	var val struct {
+		Diff    string `json:"diff"`
+		Changes []any  `json:"changes"`
+	}
+	if c := member.do("POST", "/api/v1/config/validate", map[string]string{"text": eff.Text}, &val); c != 200 {
+		t.Fatalf("validate on member: %d", c)
+	}
+	if strings.Contains(val.Diff, "\n+ ") || strings.Contains(val.Diff, "\n- ") || strings.HasPrefix(val.Diff, "+ ") || strings.HasPrefix(val.Diff, "- ") || len(val.Changes) != 0 {
+		t.Errorf("validate of the running configuration on member: diff %q, changes %d", val.Diff, len(val.Changes))
+	}
+
+	// 6. The history comparison's "current" is the running configuration on a member.
+	var hist struct {
+		Items []struct {
+			Serial uint32 `json:"serial"`
+		} `json:"items"`
+	}
+	member.do("GET", "/api/v1/config/history", nil, &hist)
+	if len(hist.Items) == 0 {
+		t.Fatal("member has no configuration history")
+	}
+	var d struct {
+		Unified string `json:"unified"`
+	}
+	if c := member.do("GET", fmt.Sprintf("/api/v1/config/diff?from=%d&to=current", hist.Items[0].Serial), nil, &d); c != 200 {
+		t.Fatalf("diff on member: %d", c)
+	}
+	if !strings.Contains(d.Unified, "+web1") && !strings.Contains(d.Unified, "web1") || strings.Contains(d.Unified, "prejoin-stale") && !strings.Contains(d.Unified, "-prejoin-stale") {
+		t.Errorf("member diff to current: %q", d.Unified)
+	}
+	if !strings.Contains(d.Unified, "web1") {
+		t.Errorf("member diff to current does not show the running configuration: %q", d.Unified)
 	}
 }
