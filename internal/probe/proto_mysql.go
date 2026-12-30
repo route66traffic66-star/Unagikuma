@@ -118,8 +118,12 @@ func mysqlCheck(ctx context.Context, conn net.Conn, host string, o opts, r Resul
 		return protoFail(r, "MySQL greeting", err)
 	}
 	if len(g) > 0 && g[0] == 0xff {
+		// Nobody has signed in yet: no account can be locked by asking again.
 		code, msg := myError(g)
-		return loginRefused(r, "MySQL refuses this host: %s (%d)", msg, code)
+		if code == 1129 || code == 1130 { // blocked after errors, not allowed
+			return failKeep(r, ReasonAuthError, "MySQL refuses this host: %s (%d)", msg, code)
+		}
+		return failKeep(r, ReasonAssertFailed, "MySQL: %s (%d)", msg, code)
 	}
 	gr, problem := parseMyGreeting(g)
 	if problem != "" {
@@ -244,8 +248,11 @@ func (l *myLogin) reply(p []byte, r Result) (Result, bool) {
 		return l.ping(r), true
 	case 0xff:
 		code, msg := myError(p)
-		if code == 1045 || code == 1044 || code == 1698 {
+		switch code {
+		case 1045, 1698, 3118, 3955: // wrong password, none given, account locked
 			return loginRefused(r, "MySQL refused the login: %s", msg), true
+		case 1044: // signed in, but not allowed to use the database
+			return failKeep(r, ReasonAuthError, "MySQL refused the login: %s", msg), true
 		}
 		return failKeep(r, ReasonAssertFailed, "MySQL: %s (%d)", msg, code), true
 	case 0xfe: // auth switch

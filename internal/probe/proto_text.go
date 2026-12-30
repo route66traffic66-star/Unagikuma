@@ -73,6 +73,9 @@ func smtpCheck(conn net.Conn, o opts, r Result) Result {
 		if err != nil {
 			return protoFail(r, "AUTH", err)
 		}
+		if code/100 == 4 { // busy, or its user directory is: not the password
+			return failKeep(r, ReasonAssertFailed, "SMTP cannot check the login now: %s", oneLine(lines[len(lines)-1]))
+		}
 		if code != 235 {
 			return loginRefused(r, "SMTP refused the login: %s", oneLine(lines[len(lines)-1]))
 		}

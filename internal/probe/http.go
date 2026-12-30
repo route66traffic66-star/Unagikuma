@@ -333,23 +333,30 @@ var errUndecodable = errors.New("undecodable body")
 // is an error, never a shorter body.
 func readBody(resp *http.Response) ([]byte, error) {
 	var body io.Reader = resp.Body
+	packed := false
 	if !resp.Uncompressed {
 		// The compressed side is bounded too: input that inflates to
 		// nothing must not be read without end.
-		in := io.LimitReader(resp.Body, 8*httpBodyCap)
+		in := bufio.NewReader(io.LimitReader(resp.Body, 8*httpBodyCap))
+		if _, err := in.Peek(1); err == io.EOF {
+			// No body at all (HEAD, 204, 304, an empty page): the header
+			// says how one would be packed.
+			return nil, nil
+		}
+		body = in
 		switch strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))) {
 		case "gzip", "x-gzip":
 			zr, err := gzip.NewReader(in)
 			if err != nil {
 				return nil, fmt.Errorf("%w: %v", errUndecodable, err)
 			}
-			body = zr
+			body, packed = zr, true
 		case "deflate":
-			body = inflater(in)
+			body, packed = inflater(in), true
 		}
 	}
 	data, err := io.ReadAll(io.LimitReader(body, httpBodyCap))
-	if err != nil && body != resp.Body && !isTimeout(err) {
+	if err != nil && packed && !isTimeout(err) {
 		err = fmt.Errorf("%w: %v", errUndecodable, err)
 	}
 	return data, err

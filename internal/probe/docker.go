@@ -67,6 +67,7 @@ type dockerState struct {
 		Status     string
 		Running    bool
 		Restarting bool
+		Paused     bool
 		OOMKilled  bool
 		ExitCode   int
 		StartedAt  string
@@ -129,6 +130,8 @@ func runDocker(ctx context.Context, s Spec) Result {
 	switch {
 	case st.State.Restarting:
 		return failKeep(r, ReasonAssertFailed, "container is restarting (last exit code %d)", st.State.ExitCode)
+	case st.State.Paused: // Docker still calls it running
+		return failKeep(r, ReasonAssertFailed, "container is paused: it answers nothing until docker unpause")
 	case !st.State.Running:
 		return failKeep(r, ReasonAssertFailed, "container is %s (exit code %d)", st.State.Status, st.State.ExitCode)
 	}
