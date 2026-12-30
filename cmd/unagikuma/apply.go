@@ -29,8 +29,8 @@ nothing is not applied, so running it again is safe.
 
 Flags:
   --server URL       the server, e.g. https://monitor.example.com:8077 (or $UNAGIKUMA_SERVER)
-  --token-file FILE  a file holding an API token with the write scope, an administrator's
-                     when the file has EXEC checks or ${secret:...} (or $UNAGIKUMA_TOKEN)
+  --token-file FILE  a file holding an API token with the admin scope: only administrators
+                     replace the whole configuration (or $UNAGIKUMA_TOKEN)
   --dry-run          check and show what would change; apply nothing
   --diff             also print the text difference
   --force            apply even when nothing in the configuration changes
@@ -99,7 +99,7 @@ func applyCommand(args []string, stdout, stderr io.Writer, getenv func(string) s
 		token = strings.TrimSpace(string(b))
 	}
 	if token == "" {
-		return errors.New("no token: pass --token-file FILE or set UNAGIKUMA_TOKEN (an API token with the write scope)")
+		return errors.New("no token: pass --token-file FILE or set UNAGIKUMA_TOKEN (an API token with the admin scope)")
 	}
 	text, err := os.ReadFile(path)
 	if err != nil {
@@ -253,7 +253,7 @@ func (a *applier) do(method, path string, body, out any) error {
 		case http.StatusUnauthorized:
 			msg = "the token was not accepted (" + msg + ")"
 		case http.StatusForbidden:
-			msg = "the token may not do this: " + msg + " (it needs the write scope, an administrator's for EXEC checks and ${secret:...})"
+			msg = "the token may not do this: " + msg + " (applying a file needs the admin scope)"
 		case http.StatusPaymentRequired:
 			msg = "over a limit of the licence: " + msg
 		}

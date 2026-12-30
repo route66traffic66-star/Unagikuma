@@ -10,7 +10,7 @@ import (
 type Change struct {
 	Kind   string      `json:"kind"`   // added | removed | changed
 	Record string      `json:"record"` // record name
-	Type   string      `json:"type"`   // MONITOR CHANNEL POLICY NODE STATUSPAGE SETTINGS
+	Type   string      `json:"type"`   // MONITOR CHANNEL POLICY NODE STATUSPAGE MAINT PERIOD SETTINGS
 	Class  ChangeClass `json:"class"`  // for changed monitors
 	Fields []string    `json:"fields,omitempty"`
 }
@@ -54,8 +54,12 @@ func Diff(a, b *Config) []Change {
 			out = append(out, Change{Kind: "added", Record: m.Name, Type: "MONITOR"})
 			continue
 		}
-		if cls := ClassifyChange(old, m); cls != ChangeNone {
-			out = append(out, Change{Kind: "changed", Record: m.Name, Type: "MONITOR", Class: cls, Fields: diffOpts(old, m)})
+		cls, fields := ClassifyChange(old, m), diffOpts(old, m)
+		if old.Area != m.Area { // moved to another $SCOPE, as written otherwise
+			cls, fields = max(cls, ChangeMeta), append(fields, "scope")
+		}
+		if cls != ChangeNone {
+			out = append(out, Change{Kind: "changed", Record: m.Name, Type: "MONITOR", Class: cls, Fields: fields})
 		}
 	}
 	for _, m := range a.Monitors {
@@ -63,19 +67,50 @@ func Diff(a, b *Config) []Change {
 			out = append(out, Change{Kind: "removed", Record: m.Name, Type: "MONITOR"})
 		}
 	}
-	out = append(out, diffNamed("CHANNEL", names(a.Channels, func(c *Channel) (string, string) {
-		return c.Name, fmt.Sprint(c.Kind, c.Opts, c.Retries, c.RetriesSet, c.Rate)
-	}),
-		names(b.Channels, func(c *Channel) (string, string) {
-			return c.Name, fmt.Sprint(c.Kind, c.Opts, c.Retries, c.RetriesSet, c.Rate)
-		}))...)
-	out = append(out, diffNamed("POLICY", names(a.Policies, func(p *Policy) (string, string) { return p.Name, fmt.Sprintf("%+v", *p) }),
-		names(b.Policies, func(p *Policy) (string, string) { return p.Name, fmt.Sprintf("%+v", *p) }))...)
-	out = append(out, diffNamed("NODE", names(a.Nodes, func(n *Node) (string, string) { return n.Name, fmt.Sprint(n.Opts, n.Description) }),
-		names(b.Nodes, func(n *Node) (string, string) { return n.Name, fmt.Sprint(n.Opts, n.Description) }))...)
-	out = append(out, diffNamed("STATUSPAGE", names(a.StatusPages, func(s *StatusPage) (string, string) { return s.Name, fmt.Sprintf("%+v", *s) }),
-		names(b.StatusPages, func(s *StatusPage) (string, string) { return s.Name, fmt.Sprintf("%+v", *s) }))...)
-	if fmt.Sprint(a.Defaults, a.Dialect, a.Tunables.Overrides(), a.Tags) != fmt.Sprint(b.Defaults, b.Dialect, b.Tunables.Overrides(), b.Tags) {
+	// Everything a record says is compared, and nothing of where it stands:
+	// a comment or an empty line above it changes no record.
+	channel := func(c *Channel) (string, string) {
+		x := *c
+		x.Pos, x.Lines, x.Aside = Pos{}, [2]int{}, nil
+		return c.Name, fmt.Sprintf("%+v", x)
+	}
+	policy := func(p *Policy) (string, string) {
+		x := *p
+		x.Pos, x.Lines = Pos{}, [2]int{}
+		return p.Name, fmt.Sprintf("%+v", x)
+	}
+	node := func(n *Node) (string, string) {
+		x := *n
+		x.Pos, x.Lines = Pos{}, [2]int{}
+		return n.Name, fmt.Sprintf("%+v", x)
+	}
+	page := func(sp *StatusPage) (string, string) {
+		x := *sp
+		x.Pos, x.subscribePos, x.Lines = Pos{}, Pos{}, [2]int{}
+		return sp.Name, fmt.Sprintf("%+v", x)
+	}
+	maint := func(m *Maint) (string, string) {
+		when, cron := m.Schedule, ""
+		if when.Cron != nil {
+			when.Cron, cron = nil, fmt.Sprintf("%+v", *when.Cron)
+		}
+		sel := ""
+		if m.Select != nil {
+			sel = m.Select.String()
+		}
+		return m.Name, fmt.Sprintf("%q %q %+v %s %t", m.Title, sel, when, cron, m.Notify)
+	}
+	period := func(p *Period) (string, string) { return p.Name, fmt.Sprintf("%+v", p.Spec) }
+	out = append(out, diffNamed("CHANNEL", names(a.Channels, channel), names(b.Channels, channel))...)
+	out = append(out, diffNamed("POLICY", names(a.Policies, policy), names(b.Policies, policy))...)
+	out = append(out, diffNamed("NODE", names(a.Nodes, node), names(b.Nodes, node))...)
+	out = append(out, diffNamed("STATUSPAGE", names(a.StatusPages, page), names(b.StatusPages, page))...)
+	out = append(out, diffNamed("MAINT", names(a.Maints, maint), names(b.Maints, maint))...)
+	out = append(out, diffNamed("PERIOD", names(a.Periods, period), names(b.Periods, period))...)
+	settings := func(c *Config) string {
+		return fmt.Sprint(c.MName, c.RName, c.Defaults, c.Dialect, c.Tunables.Overrides(), c.Tags)
+	}
+	if settings(a) != settings(b) {
 		out = append(out, Change{Kind: "changed", Record: "@", Type: "SETTINGS"})
 	}
 	return out
