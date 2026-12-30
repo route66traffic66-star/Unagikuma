@@ -663,6 +663,9 @@ func (s *Server) monitorDetail(w http.ResponseWriter, r *http.Request) (any, err
 		} else {
 			out["record"] = map[string]any{"text": text, "line": m.Lines[0], "file": file}
 		}
+		// What the record says itself: a form that writes the effective
+		// values back would cut the monitor off from the defaults.
+		out["interval"], out["inherited"] = m.WrittenInterval, append([]string{}, m.Inherited...)
 		out["description"] = m.Description
 		out["timeout_s"] = m.Timeout.Seconds()
 		out["retry_s"] = m.Retry.Seconds()

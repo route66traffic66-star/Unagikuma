@@ -364,6 +364,20 @@ function formatAssertExpr(mode, r) {
   return r.op + ' ' + (r.val || '');
 }
 
+// ownOpts is what a record says itself: an option that a $DEFAULT gives and
+// nobody touched stays there. Written into the record it would no longer
+// follow the $DEFAULT.
+function ownOpts(opts, inherited) {
+  const same = (k, v) => k in inherited && (v === inherited[k] || (v === 'yes' && /^(yes|true|on|1)$/i.test(inherited[k])));
+  return Object.fromEntries(Object.entries(opts).filter(([k, v]) => !same(k, v)));
+}
+
+// halfJSON is a condition on a JSON value without its path or its value. It
+// cannot be written down: the form says so instead of leaving it out.
+function halfJSON(r) {
+  return r.src === 'json' && (!(r.path || '').trim() || (r.op !== 'exists' && (r.val || '') === ''));
+}
+
 function serializeAssertPairs(mode, isUDP, match, rows) {
   const active = rows.filter(r => {
     if (mode === 'http' && r.src === 'json') {
@@ -419,7 +433,7 @@ function AssertionBuilder({ mode, isUDP, opts, onReplace, errorOf }) {
     const pairs = serializeAssertPairs(mode, isUDP, match, rows);
     const nextSig = pairs.map(([k, v]) => k + '=' + v).sort().join('\n');
     setSt({ match, rows, synced: nextSig });
-    onReplace(assertManagedKeys(mode, opts, isUDP), pairs);
+    onReplace(assertManagedKeys(mode, opts, isUDP), pairs, rows.some(halfJSON) ? nextSig : null);
   };
   const blankRow = () => ({ src: mode === 'http' ? 'body' : mode, path: '', op: 'contains', val: '' });
   const opsFor = (r) => mode === 'http' ? (r.src === 'json' ? JSON_ASSERT_OPS : BODY_ASSERT_OPS) : (mode === 'snmp' ? SNMP_ASSERT_OPS : RAW_ASSERT_OPS);
@@ -568,13 +582,6 @@ const PLACEHOLDER = {
 const META = new Set(['title', 'description', 'tags', 'group', 'policy', 'region', 'proto', 'mute', 'system-channel']);
 const yes = (v) => ['yes', 'true', 'on', '1'].includes(String(v || '').toLowerCase());
 
-function secondsToInterval(s) {
-  if (!s) return '';
-  if (s % 3600 === 0) return s / 3600 + 'h';
-  if (s % 60 === 0) return s / 60 + 'm';
-  return s + 's';
-}
-
 function ProbeResult({ r, onPickMetric, onPickSelect }) {
   const st = r.vote === 'ok' ? (r.degraded ? 'degraded' : 'ok') : r.vote === 'fail' ? 'critical' : 'unknown';
   const ev = r.evidence || {};
@@ -650,8 +657,9 @@ export function MonitorEditor({ name }) {
         [target, port] = splitHostPort(target);
         if (port === defaultPort(type, yes(o.tls))) port = '';
       }
-      setF({ etag: d.row.etag, type, name, title: o.title || '', target, port, interval: secondsToInterval(d.row.interval_s), group: o.group || '', tags: o.tags || '',
+      setF({ etag: d.row.etag, type, name, title: o.title || '', target, port, interval: d.interval || '', group: o.group || '', tags: o.tags || '',
         policy: o.policy || '', region: o.region || '', description: o.description || '',
+        inherited: Object.fromEntries((d.inherited || []).map(k => [k, o[k]])),
         mute: yes(o.mute), sys: yes(o['system-channel']), opts, message: '' });
     }, setErr);
   }, [name]);
@@ -713,9 +721,11 @@ export function MonitorEditor({ name }) {
     ...(isMetricsReader ? ['select', 'for'] : []),
     ...(assertMode ? assertManagedKeys(assertMode, f.opts, f.type === 'UDP') : []),
   ]);
-  const replaceOpts = (dropSet, pairs) => {
+  // half: the conditions as written while one of them is half filled in.
+  const replaceOpts = (dropSet, pairs, half = null) => {
     const kept = f.opts.filter(o => !dropSet.has(o.k));
-    setF({ ...f, opts: [...kept, ...pairs.map(([k, v]) => ({ k, v }))] });
+    if (fault && fault.half) setFault(null);
+    setF({ ...f, half, opts: [...kept, ...pairs.map(([k, v]) => ({ k, v }))] });
   };
   // Several options at once (choosing an application clears the number judged).
   const setOwnMany = (pairs) => {
@@ -740,7 +750,12 @@ export function MonitorEditor({ name }) {
       setF((now) => ({ ...now, type: r.type, target: h, port: n, opts: [...optsForType(now, r.type, schema.data.types[r.type] || []).filter(o => !(o.k in r.opts)), ...Object.entries(r.opts).map(([k, v]) => ({ k, v }))] }));
     } catch (err) { setF((now) => ({ ...now, target: text })); toastError(err); }
   };
-  function record() {
+  const halfFilled = () => {
+    if (assertMode !== 'http' || typeof f.half !== 'string' || f.half !== assertSig('http', f.opts, false)) return false;
+    setFault({ option: 'json-path', half: true, text: t('ui.assert.json_incomplete') });
+    return true;
+  };
+  function record({ own = false } = {}) {
     const opts = {};
     for (const o of f.opts) if (o.k.trim()) opts[o.k.trim()] = o.v;
     for (const k of ['title', 'group', 'tags', 'policy', 'region', 'description']) if (f[k].trim()) opts[k] = f[k].trim();
@@ -748,7 +763,7 @@ export function MonitorEditor({ name }) {
     else if (f.sys) opts['system-channel'] = 'yes';
     let target = NO_TARGET.includes(f.type) ? '' : f.target.trim();
     if (hasPort(f.type)) target = joinHostPort(target, f.port.trim());
-    return { name: f.name.trim() || suggestName(f), type: f.type, target, interval: f.interval.trim(), opts };
+    return { name: f.name.trim() || suggestName(f), type: f.type, target, interval: f.interval.trim(), opts: own ? ownOpts(opts, f.inherited || {}) : opts };
   }
   const groups = [...new Set(((mons.data && mons.data.items) || []).map(r => r.group).filter(Boolean))].sort();
   // The server names the option it refused, in words for this language; the
@@ -763,19 +778,21 @@ export function MonitorEditor({ name }) {
     return s2 ? optLabel(s2) + ': ' + fault.text : errText(e);
   };
   const test = async () => {
-    setProbing(true);
     setProbe(null);
     setFault(null);
+    if (halfFilled()) return;
+    setProbing(true);
     try { setProbe(await post('/probe', { record: { ...record(), name: record().name || 'probe-test' } })); } catch (e) { setProbe({ error: e }); refusedFor(e); }
     setProbing(false);
   };
   const save = async (e) => {
     e.preventDefault();
-    setBusy(true);
     setErr(null);
     setFault(null);
+    if (halfFilled()) return;
+    setBusy(true);
     try {
-      const body = { record: record(), message: f.message, encrypt_credentials: true };
+      const body = { record: record({ own: true }), message: f.message, encrypt_credentials: true };
       if (editing) await put('/monitors/' + enc(name), body, ifMatch(f.etag));
       else await post('/monitors', body, { 'Idempotency-Key': f.key });
       toast(t('ui.saved'));
@@ -797,7 +814,7 @@ export function MonitorEditor({ name }) {
   const setRaw = (i, patch) => setF({ ...f, opts: f.opts.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   // The description stands beside the notice, or on its own when the region does.
   const manyRegions = !!regions.data && regions.data.items.length > 1;
-  const about = html`<${Field} label=${t('ui.description')}><textarea rows="2" value=${f.description} onInput=${set('description')}></textarea><//>`;
+  const about = html`<${Field} label=${t('ui.description')}><textarea rows="2" value=${f.description} onInput=${(e) => setF({ ...f, description: e.target.value.replace(/\s*\n\s*/g, ' ') })}></textarea><//>`;
   return html`<div class="page">
     <div class="row"><a href=${editing ? '#/monitors/' + enc(name) : '#/monitors'} class="muted">← ${t('ui.back')}</a></div>
     <form class="card mon-form" onSubmit=${save} noValidate>

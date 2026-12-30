@@ -193,6 +193,12 @@ type Monitor struct {
 	// Opts holds every effective option (after $DEFAULT), including the
 	// type-specific ones the probe interprets. References are unresolved.
 	Opts map[string]string
+	// Inherited lists the options of Opts that a $DEFAULT gives and the
+	// record itself does not write, sorted.
+	Inherited []string
+	// WrittenInterval is the interval as the record has it, "" when the
+	// monitor follows the default.
+	WrittenInterval string
 	// Refs lists ${secret:...} and ${env:...} references used.
 	Refs []string
 	UDP  *UDPTarget

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -720,6 +721,13 @@ func (b *builder) monitor(r Record, defaults []Opt, scope *scopeDir) {
 	for _, x := range append(append([]Opt(nil), defaults...), r.Opts...) {
 		m.Opts[x.Key], o.optPos[x.Key] = x.Value, x.Pos
 	}
+	m.WrittenInterval = r.Interval
+	for k := range m.Opts {
+		if !slices.ContainsFunc(r.Opts, func(x Opt) bool { return x.Key == k }) {
+			m.Inherited = append(m.Inherited, k)
+		}
+	}
+	sort.Strings(m.Inherited)
 	d := b.cfg.Defaults
 	m.Interval, m.Retry, m.Timeout, m.Attempts = d.Interval, d.Retry, d.Timeout, d.Attempts
 	m.RecoverAttempts = b.cfg.Tunables.Int("engine.recover-attempts")

@@ -60,6 +60,8 @@ const {
   assertSig,
   parseAssertRows,
   serializeAssertPairs,
+  halfJSON,
+  ownOpts,
 } = ctx;
 
 // 1. Single-value unnamed range and operators.
@@ -207,6 +209,22 @@ const managed = assertManagedKeys('http', odd, false);
 assert.strictEqual(managed.has('assert.foo'), false);
 assert.strictEqual(managed.has('assert.7'), false);
 assert.strictEqual(managed.has('assert.1'), true);
+
+// 13. A condition on a JSON value without its path or its value is half
+// filled in: it used to vanish on saving, and the monitor went on without it.
+const j = (path, op, val) => halfJSON({ src: 'json', path, op, val });
+assert.strictEqual(j('', 'eq', 'ok'), true);
+assert.strictEqual(j(' ', 'exists', ''), true);
+assert.strictEqual(j('$.status', 'eq', ''), true);
+assert.strictEqual(j('$.status', 'eq', 'ok'), false);
+assert.strictEqual(j('$.status', 'exists', ''), false);
+assert.strictEqual(halfJSON({ src: 'body', path: '', op: 'contains', val: '' }), false);
+
+// 14. What a $DEFAULT gives and nobody touched is not written into the record.
+assert.deepStrictEqual(
+  norm(ownOpts({ attempts: '5', timeout: '2s', title: 'A', mute: 'yes', group: 'Shop' }, { attempts: '5', timeout: '3s', mute: 'true' })),
+  { timeout: '2s', title: 'A', group: 'Shop' }
+);
 `
 
 	cmd := exec.Command(node, "-e", script)

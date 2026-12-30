@@ -417,6 +417,7 @@
               "invalid",
               "conflict",
               "record_changed",
+              "config_not_applied",
               "config_readonly",
               "rate_limited",
               "setup_required",
@@ -16393,6 +16394,17 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "inherited": {
+                      "description": "The options of `opts` that come from a $DEFAULT and are not written in the record.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "interval": {
+                      "description": "The interval as the record has it, empty when it follows the default.",
+                      "type": "string"
                     },
                     "opts": {
                       "additionalProperties": {
