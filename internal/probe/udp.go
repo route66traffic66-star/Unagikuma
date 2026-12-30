@@ -225,7 +225,11 @@ func runUDP(ctx context.Context, s Spec) Result {
 type udpSock struct {
 	c      *net.UDPConn
 	peer   string
-	errsOK bool // ICMP errors are reported on this platform/socket
+	errsOK bool        // ICMP errors are reported on this platform/socket
+	sent   []time.Time // when exchange sent each copy of the request
+	// stamp, when set, marks each copy before it is sent, so that a reply
+	// tells which one it answers.
+	stamp func(req []byte, at time.Time)
 }
 
 func dialUDP(ctx context.Context, p udpPlan, o opts) (*udpSock, Result, bool) {
@@ -257,8 +261,13 @@ func (u *udpSock) exchange(ctx context.Context, req []byte, retransmit int, acce
 	slot := total / time.Duration(retransmit+1)
 	buf := make([]byte, 65535)
 	start := time.Now()
+	u.sent = u.sent[:0]
 	for attempt := 0; attempt <= retransmit; attempt++ {
 		sentAt := time.Now()
+		u.sent = append(u.sent, sentAt)
+		if u.stamp != nil {
+			u.stamp(req, sentAt)
+		}
 		if _, err := u.c.Write(req); err != nil {
 			return nil, 0, err
 		}
@@ -425,8 +434,8 @@ func runTime(ctx context.Context, p udpPlan, o opts) Result {
 	}
 	defer u.Close()
 	req := []byte{0}
-	t1 := time.Now()
 	resp, lat, err := u.exchange(ctx, req, retr, func(b []byte) bool { return len(b) == 4 })
+	t4 := time.Now()
 	if err != nil {
 		return udpFail(u, err, req, o, "")
 	}
@@ -435,7 +444,16 @@ func runTime(ctx context.Context, p udpPlan, o opts) Result {
 	res := ok("server time %s", t.Format(time.RFC3339))
 	res.Latency, res.Evidence = lat, newEvidence(u.peer, req, resp)
 	res.Evidence.Decoded = []Field{{"time", t.Format(time.RFC3339)}}
-	off := t.Sub(t1.Add(lat / 2)).Round(time.Second)
+	// Nothing in the reply says which copy of the request it answers. The
+	// one that puts the server's clock nearest to this one is taken: a
+	// clock that is right must not look wrong because a packet was lost.
+	off := t.Sub(t4)
+	for i, t1 := range u.sent {
+		if d := t.Sub(t1.Add(t4.Sub(t1) / 2)); i == 0 || d.Abs() < off.Abs() {
+			off = d
+		}
+	}
+	off = off.Round(time.Second)
 	res.Metrics = map[string]float64{"time.offset_ms": ms(off)}
 	switch {
 	case t.Year() < 2020 || t.Year() > 2100:

@@ -35,18 +35,25 @@ func runNTP(ctx context.Context, p udpPlan, o opts) Result {
 	defer u.Close()
 	req := make([]byte, 48)
 	req[0] = 0<<6 | 4<<3 | 3 // LI 0, version 4, client
-	t1 := time.Now()
-	// The low bits of the transmit timestamp are random: the reply must
-	// echo them back (origin check), which defeats blind spoofing.
-	xmt := toNTP(t1)&^0xFFFF | uint64(binary.BigEndian.Uint16(randBytes(2)))
-	binary.BigEndian.PutUint64(req[40:], xmt)
-	var t4 time.Time
+	// Each copy of the request carries the time it was sent, and the reply
+	// echoes the one it answers. Its low bits are random (origin check),
+	// which defeats blind spoofing.
+	sent := map[uint64]time.Time{}
+	u.stamp = func(req []byte, at time.Time) {
+		xmt := toNTP(at)&^0xFFFF | uint64(binary.BigEndian.Uint16(randBytes(2)))
+		binary.BigEndian.PutUint64(req[40:], xmt)
+		sent[xmt] = at
+	}
+	var t1, t4 time.Time
 	resp, lat, err := u.exchange(ctx, req, retr, func(b []byte) bool {
-		if len(b) < 48 || b[0]&7 != 4 || binary.BigEndian.Uint64(b[24:]) != xmt {
+		if len(b) < 48 || b[0]&7 != 4 {
 			return false
 		}
-		t4 = time.Now()
-		return true
+		at, ours := sent[binary.BigEndian.Uint64(b[24:])]
+		if ours {
+			t1, t4 = at, time.Now()
+		}
+		return ours
 	})
 	if err != nil {
 		return udpFail(u, err, req, o, "")
