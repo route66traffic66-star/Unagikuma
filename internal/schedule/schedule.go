@@ -35,12 +35,8 @@ func (s Spec) Active(t time.Time, loc *time.Location) (start, end time.Time, ok 
 		end = start.Add(s.Duration)
 		return start, end, !t.Before(start) && t.Before(end)
 	case s.Cron != nil:
-		m := t.Truncate(time.Minute)
-		for back := time.Duration(0); back < s.Duration; back += time.Minute {
-			c := m.Add(-back)
-			if s.Cron.Matches(c) && t.Before(c.Add(s.Duration)) {
-				return c, c.Add(s.Duration), true
-			}
+		if c, ok := s.Cron.last(t, t.Add(-s.Duration)); ok {
+			return c, c.Add(s.Duration), true
 		}
 		return time.Time{}, time.Time{}, false
 	}
@@ -83,8 +79,22 @@ func (s Spec) Next(t time.Time, loc *time.Location) (time.Time, bool) {
 // startOn is the wall-clock start on a day: on the day the clocks change,
 // midnight plus the minutes would be an hour off.
 func (s Spec) startOn(day time.Time) time.Time {
+	return wallClock(day, s.Start/60, s.Start%60)
+}
+
+// wallClock is when the clock shows a time of day. A time it shows twice is
+// the first of them, and one it skips comes as much later as it skips, as
+// cron does it; time.Date may answer the hour before.
+func wallClock(day time.Time, hour, min int) time.Time {
 	y, mo, d := day.Date()
-	return time.Date(y, mo, d, s.Start/60, s.Start%60, 0, 0, day.Location())
+	shows := func(t time.Time) bool { return t.Day() == d && t.Hour() == hour && t.Minute() == min }
+	at := time.Date(y, mo, d, hour, min, 0, 0, day.Location())
+	_, before := at.Add(-24 * time.Hour).Zone()
+	first := time.Date(y, mo, d, hour, min, 0, 0, time.UTC).Add(-time.Duration(before) * time.Second).In(day.Location())
+	if shows(at) && !shows(first) {
+		return at // after the change
+	}
+	return first
 }
 
 func (s Spec) dayMatches(day time.Time) bool {
@@ -264,33 +274,82 @@ func (c *Cron) Matches(t time.Time) bool {
 		c.mon&(1<<uint(t.Month())) != 0 && c.dayMatches(t)
 }
 
-// Next returns the first matching minute at or after t, within a year.
-func (c *Cron) Next(t time.Time) (time.Time, bool) {
-	loc := t.Location()
-	start := t.Truncate(time.Minute)
-	if start.Before(t) {
-		start = start.Add(time.Minute)
+const everyHour = 1<<24 - 1
+
+// starts calls f with each selected minute of a day (noon of it). An
+// expression for some hours names a time of day: on the day the clocks
+// change it comes once, as a daily window does, an hour late when the clock
+// skips it. One for every hour goes by the hours that pass.
+func (c *Cron) starts(day time.Time, f func(time.Time)) {
+	if c.mon&(1<<uint(day.Month())) == 0 || !c.dayMatches(day) {
+		return
 	}
-	y, mo, d := start.Date()
-	for i := 0; i <= 366; i++ {
-		day := time.Date(y, mo, d+i, 0, 0, 0, 0, loc)
-		if c.mon&(1<<uint(day.Month())) == 0 || !c.dayMatches(day) {
+	y, mo, d := day.Date()
+	if c.hour == everyHour {
+		end := time.Date(y, mo, d+1, 0, 0, 0, 0, day.Location())
+		for t := time.Date(y, mo, d, 0, 0, 0, 0, day.Location()); t.Before(end); t = t.Add(time.Minute) {
+			if c.Matches(t) {
+				f(t)
+			}
+		}
+		return
+	}
+	for h := range 24 {
+		if c.hour&(1<<uint(h)) == 0 {
 			continue
 		}
-		for h := 0; h < 24; h++ {
-			if c.hour&(1<<uint(h)) == 0 {
-				continue
+		for m := range 60 {
+			if c.min&(1<<uint(m)) != 0 {
+				f(wallClock(day, h, m))
 			}
-			for m := 0; m < 60; m++ {
-				if c.min&(1<<uint(m)) == 0 {
-					continue
-				}
-				at := time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, loc)
-				if !at.Before(start) {
-					return at, true
-				}
+		}
+	}
+}
+
+func noon(t time.Time, days int) time.Time {
+	y, mo, d := t.Date()
+	return time.Date(y, mo, d+days, 12, 0, 0, 0, t.Location())
+}
+
+// Next returns the first selected minute at or after t, within a year.
+func (c *Cron) Next(t time.Time) (time.Time, bool) {
+	for i := 0; i <= 366; i++ {
+		var next time.Time
+		c.starts(noon(t, i), func(at time.Time) {
+			if !at.Before(t) && (next.IsZero() || at.Before(next)) {
+				next = at
 			}
+		})
+		if !next.IsZero() {
+			return next, true
 		}
 	}
 	return time.Time{}, false
+}
+
+// last returns the last selected minute at or before t and after since.
+func (c *Cron) last(t, since time.Time) (time.Time, bool) {
+	if c.hour == everyHour {
+		for m := t.Truncate(time.Minute); m.After(since); m = m.Add(-time.Minute) {
+			if c.Matches(m) {
+				return m, true
+			}
+		}
+		return time.Time{}, false
+	}
+	for i := 0; ; i-- {
+		var last time.Time
+		day := noon(t, i)
+		c.starts(day, func(at time.Time) {
+			if at.After(since) && !at.After(t) && at.After(last) {
+				last = at
+			}
+		})
+		if !last.IsZero() {
+			return last, true
+		}
+		if day.Before(since.Add(-24 * time.Hour)) {
+			return time.Time{}, false
+		}
+	}
 }
