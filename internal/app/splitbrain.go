@@ -60,6 +60,29 @@ func (a *App) rememberReachKey(k []byte) {
 	}
 }
 
+// forgetReachKey ends this node's proof of membership when it leaves: its
+// old cluster is not to take it for one of its own again.
+func (a *App) forgetReachKey() {
+	if a.store == nil {
+		return
+	}
+	a.reachMu.Lock()
+	defer a.reachMu.Unlock()
+	if err := a.store.DeleteSetting(reachKeySetting); err != nil {
+		a.log.Warn("could not forget the cluster's reach key", "err", err)
+	}
+}
+
+// ServeReach answers a peer's check (ReachPath). A server that left the
+// cluster has no view to give, and is nobody's second master.
+func (a *App) ServeReach(w http.ResponseWriter, r *http.Request) {
+	if a.hasLeft() {
+		http.NotFound(w, r)
+		return
+	}
+	cluster.ServeReach(w, r, a.ReachKey(), a.now, a.FullReachView)
+}
+
 func (a *App) masterReachKey() []byte {
 	if a.store == nil {
 		return nil
@@ -128,7 +151,7 @@ func (a *App) FullReachView() cluster.ReachView {
 // term never auto-promotes; it steps down via supersede and then requests
 // a rejoin offer so it can follow the winner as a replica without restart.
 func (a *App) watchForeignMasters() {
-	if a.isMember() || a.SupersededBy() != nil {
+	if a.isMember() || a.SupersededBy() != nil || a.hasLeft() {
 		return
 	}
 	self := a.nodeName()
@@ -345,6 +368,15 @@ func reach(addr string, tc *tls.Config, header string) (cluster.ReachView, error
 	return rv, nil
 }
 
+// forgetPeers drops where the nodes of a former cluster listen.
+func (a *App) forgetPeers() {
+	for _, name := range []string{peersFile, peerIdentityFile, previousFile} {
+		if err := os.Remove(a.dataPath(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.log.Warn("could not forget the nodes of the former cluster", "err", err)
+		}
+	}
+}
+
 // persistPeerListens writes known peer listen addresses so a returning
 // master (or a promote restart) can Reach them after a process restart.
 func (a *App) persistPeerListens() {
@@ -423,7 +455,7 @@ func (a *App) competingPromote(wantTerm uint64) (peer string, term uint64, racin
 // send master notifications before it knows it was replaced. It never
 // auto-reclaims mastership; only a manual promote does.
 func (a *App) probeForeignMastersAtStart() {
-	if a.isMember() || a.SupersededBy() != nil {
+	if a.isMember() || a.SupersededBy() != nil || a.hasLeft() {
 		return
 	}
 	if len(a.peerListenAddrs()) == 0 {

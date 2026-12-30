@@ -93,6 +93,20 @@ func (a *App) loadReplica() {
 	_ = a.useReplica(b, at)
 }
 
+// forgetReplica drops the master's configuration when this server leaves
+// the cluster: the next one it joins starts with its own.
+func (a *App) forgetReplica() {
+	for _, name := range []string{replicaConfig, replicaCarryFile} {
+		if err := os.Remove(a.dataPath(replicaDir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.log.Warn("could not remove the copy of the master's configuration", "err", err)
+		}
+	}
+	r := &a.replica
+	r.mu.Lock()
+	r.cfg, r.local, r.since, r.copied, r.merged, r.aside, r.refused = nil, false, time.Time{}, time.Time{}, time.Time{}, nil, ""
+	r.mu.Unlock()
+}
+
 // useReplica runs a copy of the master's configuration. The master may be
 // a newer release than this one: what cannot be read is set aside and the
 // rest runs. A copy without a usable part changes nothing here.

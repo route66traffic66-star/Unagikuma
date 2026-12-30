@@ -39,6 +39,10 @@ type Membership struct {
 }
 
 type agentMode struct {
+	// change lets one join or leave run at a time. They are slow (they wait
+	// for the master, the agent and the configuration), so mu is held for
+	// the fields below only: applying a configuration needs it too.
+	change sync.Mutex
 	mu     sync.Mutex
 	member *Membership
 	agent  *cluster.Agent
@@ -157,9 +161,12 @@ type JoinOptions struct {
 // JoinCluster turns this server into a node of the cluster in the code.
 func (a *App) JoinCluster(ctx context.Context, o JoinOptions) (cluster.JoinResponse, error) {
 	var resp cluster.JoinResponse
+	a.am.change.Lock()
+	defer a.am.change.Unlock()
 	a.am.mu.Lock()
-	defer a.am.mu.Unlock()
-	if a.am.member != nil {
+	joined := a.am.member != nil
+	a.am.mu.Unlock()
+	if joined {
 		return resp, ErrAlreadyJoined
 	}
 	info, err := cluster.DecodeJoin(o.Code)
@@ -194,10 +201,13 @@ func (a *App) JoinCluster(ctx context.Context, o JoinOptions) (cluster.JoinRespo
 		return resp, err
 	}
 	m := &Membership{Server: info.Server, Node: resp.Node, Fingerprint: info.Fingerprint, Joined: a.now()}
+	a.startCluster()
 	if err := a.writeMembership(m, resp.Token); err != nil {
 		return resp, err
 	}
+	a.am.mu.Lock()
 	a.am.member = m
+	a.am.mu.Unlock()
 	// The master decides what this node checks from now on. Drop local
 	// monitors, maints and NODE rows left from a previous master role so a
 	// demoted master does not keep judging stale peers (BUG-9).
@@ -221,6 +231,8 @@ func (a *App) JoinCluster(ctx context.Context, o JoinOptions) (cluster.JoinRespo
 	}); err != nil {
 		a.log.Warn("could not clear local monitors after joining", "err", err)
 	}
+	a.am.mu.Lock()
+	defer a.am.mu.Unlock()
 	if err := a.startAgent(); err != nil {
 		return resp, err
 	}
@@ -236,25 +248,67 @@ func (a *App) writeMembership(m *Membership, token string) error {
 	return os.WriteFile(filepath.Join(dir, agentFile), b, 0o600)
 }
 
-// LeaveCluster stops the agent and forgets the membership. The master
-// still lists the node until it is removed there.
+// LeaveCluster stops the agent and forgets the cluster: what this server
+// kept to follow its master, or to give way to the one that replaced it,
+// would bring it back. The master still lists the node until it is removed
+// there. The copy of the master's state stays, for a take-over by hand.
 func (a *App) LeaveCluster() error {
+	a.am.change.Lock()
+	defer a.am.change.Unlock()
 	a.am.mu.Lock()
-	defer a.am.mu.Unlock()
-	if a.am.member == nil {
+	cancel, done, member := a.am.cancel, a.am.done, a.am.member != nil
+	a.am.mu.Unlock()
+	if !member {
 		return nil
 	}
-	if a.am.cancel != nil {
-		a.am.cancel()
-		<-a.am.done
+	if cancel != nil {
+		cancel()
+		<-done
 	}
+	for _, name := range []string{supersededFile, pendingRejoinFile, previousFile, agentTokenFile, agentFile} {
+		if err := os.Remove(a.dataPath(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	a.am.mu.Lock()
 	a.am.agent, a.am.cancel, a.am.done, a.am.member = nil, nil, nil, nil
+	a.am.mu.Unlock()
 	if a.license != nil {
 		a.license.SetCluster(nil)
 	}
-	dir := a.opts.DataDir
-	_ = os.Remove(filepath.Join(dir, agentTokenFile))
-	return os.Remove(filepath.Join(dir, agentFile))
+	a.forgetReplica()
+	a.forgetReachKey()
+	if err := a.store.SetSetting(leftSetting, a.now().UTC().Format(time.RFC3339)); err != nil {
+		a.log.Warn("could not note that this server left its cluster", "err", err)
+	}
+	a.Reapply()
+	a.emit("banner", nil)
+	return nil
+}
+
+// leftSetting marks a server that left its cluster and is in no other one.
+const leftSetting = "cluster_left"
+
+// hasLeft reports whether this server left its cluster and stands alone
+// since: it is neither a node nor a master with nodes of its own.
+func (a *App) hasLeft() bool {
+	if a.isMember() || a.SupersededBy() != nil || IsCluster(a.applied.Load()) {
+		return false
+	}
+	v, _ := a.store.Setting(leftSetting)
+	return v != ""
+}
+
+// startCluster forgets the nodes of the cluster this server left before,
+// when it is about to be in another one.
+func (a *App) startCluster() {
+	if !a.hasLeft() {
+		return
+	}
+	a.forgetPeers()
+	if err := a.store.DeleteSetting(leftSetting); err != nil {
+		a.log.Warn("could not forget the former cluster", "err", err)
+	}
 }
 
 // CreateJoinCode issues a join code naming this server at server.
@@ -327,6 +381,7 @@ func (a *App) AcceptJoin(req cluster.JoinRequest) (cluster.JoinResponse, error) 
 	if rejoin {
 		imports, names = nil, nil
 	}
+	a.startCluster()
 	_, err := a.EditConfig(author, "node "+req.Node+" joined", func(f *config.File) error {
 		if !rejoin {
 			if err := f.UpsertRecord(node); err != nil {
