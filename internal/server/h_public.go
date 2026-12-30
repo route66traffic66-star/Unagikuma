@@ -136,13 +136,14 @@ func (s *Server) statusPageBody(sp *config.StatusPage) []byte {
 	// one monitor on the page actually holds an ok verdict and nothing
 	// is worse. A page whose monitors were never judged (all unknown or
 	// pending), or with no monitors at all, reports "unknown" — absence
-	// of bad news is not evidence of health.
+	// of bad news is not evidence of health. One behind something that is
+	// down is down for whoever wants to use it.
 	worst := "unknown"
 	seenOK := false
 	for _, rj := range s.published(sp) {
 		m := mon{Title: rj.Title, Group: rj.Group, Status: rj.Status, Uptime: map[string]*float64{}}
 		switch m.Status {
-		case "critical":
+		case "critical", "unreachable":
 			worst = "critical"
 		case "degraded":
 			if worst != "critical" {

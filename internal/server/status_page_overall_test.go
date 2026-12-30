@@ -47,6 +47,31 @@ pushy IN STATUSPAGE "Push page" select="backup"
 	}
 }
 
+// A service behind a router that is down is not fine for the visitors of a
+// page that does not show the router.
+func TestStatusPageOverallWhenAServiceIsCutOff(t *testing.T) {
+	e := newEnv(t, testBind+"edge IN STATUSPAGE \"Edge\" select=\"name:web,cut\"\n", nil)
+	e.setup()
+	status := func(name string) string { r, _ := e.app.Engine().Row(name); return r.Status }
+	waitUntil(t, func() bool { return status("web") == "ok" })
+	tok, err := e.app.Store().PushToken("backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := e.do("GET", "/api/push/"+tok+"?status=down&msg=x", nil, nil); code != 200 {
+		t.Fatalf("push: %d", code)
+	}
+	waitUntil(t, func() bool { return status("backup") == "critical" })
+	if code := e.do("POST", "/api/v1/monitors", map[string]any{"record": map[string]any{"name": "cut", "type": "TCP", "target": "127.0.0.1:1", "interval": "1s", "opts": map[string]string{"parent": "backup", "attempts": "1"}}}, nil); code != 201 && code != 200 {
+		t.Fatalf("add: %d", code)
+	}
+	waitUntil(t, func() bool { return status("cut") == "unreachable" })
+	var sp struct{ Status string }
+	if code := e.do("GET", "/api/v1/status/edge", nil, &sp); code != 200 || sp.Status != "critical" {
+		t.Fatalf("overall %q (%d) while a service on the page cannot be reached", sp.Status, code)
+	}
+}
+
 // A monitor that has never been measured reports latency_ms as null
 // (like uptime_24h), and its latency badge says n/a — never a
 // measured-looking "0 ms". After a real push, both show the value.

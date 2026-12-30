@@ -4,6 +4,7 @@
 // or by anyone already signed in to the console.
 import { html, render, useState, useEffect, useRef } from './lib.js';
 import { t, setLang, detectLang, loadLanguages, ago } from './i18n.js';
+import { wallOf } from './tally.js';
 
 // The installation's own name when it has one.
 let PRODUCT = 'Unagikuma';
@@ -14,7 +15,7 @@ try {
 
 const REFRESH = 10000; // ms between updates
 const STALE = 60000;   // older data than this is called out
-const ORDER = { critical: 0, degraded: 1, unknown: 2, pending: 3, maintenance: 4, ok: 5 };
+const ORDER = { critical: 0, degraded: 1, unreachable: 2, unknown: 3, pending: 4, maintenance: 5, ok: 6 };
 
 const token = (() => {
   const m = /(?:^|[#&])token=([^&]+)/.exec(location.hash);
@@ -31,7 +32,7 @@ async function api(path) {
 }
 
 const statusOf = (m) => (m.disabled ? 'paused' : m.status || 'pending');
-const rank = (m) => (m.disabled ? 9 : ORDER[m.status] ?? 6);
+const rank = (m) => (m.disabled ? 9 : ORDER[m.status] ?? 7);
 
 // fit picks the largest hexagon that lets n of them fill w × h.
 function fit(n, w, h) {
@@ -122,16 +123,16 @@ function Wall() {
   if (!rows) return html`<div class="wall-msg">${err ? html`<h1>${t('ui.wall.offline')}</h1>` : ''}</div>`;
   const items = [...rows].sort((a, b) => rank(a) - rank(b) || (a.title || a.name).localeCompare(b.title || b.name));
   const count = (s) => rows.filter(m => !m.disabled && m.status === s).length;
-  const crit = count('critical'), warn = count('degraded'), unk = count('unknown');
-  const overall = crit ? 'critical' : warn ? 'degraded' : unk ? 'unknown' : 'ok';
-  const problems = items.filter(m => !m.disabled && (m.status === 'critical' || m.status === 'degraded'));
+  const counts = Object.fromEntries(['critical', 'degraded', 'unreachable', 'unknown', 'ok'].map(k => [k, count(k)]));
+  const { status: overall, problems: failing, apart } = wallOf(counts);
+  const problems = items.filter(m => !m.disabled && ['critical', 'degraded', 'unreachable', 'unknown'].includes(m.status));
   const stale = at && Date.now() - at > STALE;
   return html`<div class="wall">
     <header class=${'wall-top ' + overall}>
       <img src="logo.png" alt="" /><b class="prod">${PRODUCT}</b>
-      <span class="overall">${overall === 'ok' ? '✓ ' + t('ui.wall.all_ok') : t('ui.wall.problems', { n: crit + warn })}</span>
+      <span class="overall">${overall === 'ok' ? '✓ ' + t('ui.wall.all_ok') : failing ? t('ui.wall.problems', { n: failing }) : apart.map(([k, n]) => n + ' ' + t('status.' + k)).join(' · ')}</span>
       <span class="spacer"></span>
-      ${[['critical', crit], ['degraded', warn], ['unknown', unk], ['ok', count('ok')]].map(([k, n]) => html`<span class=${'cnt ' + k + (n ? '' : ' zero')}>${n}<small>${t('status.' + k)}</small></span>`)}
+      ${['critical', 'degraded', 'unknown', 'ok'].map(k => [k, counts[k]]).map(([k, n]) => html`<span class=${'cnt ' + k + (n ? '' : ' zero')}>${n}<small>${t('status.' + k)}</small></span>`)}
       <${Clock} />
     </header>
     ${stale && html`<div class="wall-stale">${t('ui.wall.stale', { ago: ago(new Date(at).toISOString()) })}</div>`}

@@ -13,12 +13,12 @@
 // tallyOf reduces the status counts to the numbers the sentence needs.
 // own, when given, is what the installation itself reports (the
 // overview's unhandled and confirming); without it (the public status
-// page, which has no incidents) a problem is a monitor that is critical
-// or degraded.
+// page, which has no incidents) a problem is a monitor that is critical,
+// degraded or behind something that is down.
 export function tallyOf(counts, own) {
   const c = counts || {};
   const ok = c.ok || 0;
-  const crit = c.critical || 0, deg = c.degraded || 0;
+  const crit = (c.critical || 0) + (own ? 0 : c.unreachable || 0), deg = c.degraded || 0;
   const unknown = c.unknown || 0;
   const paused = (c.paused || 0) + (c.maintenance || 0);
   let problems = crit + deg, confirming = 0, handled = 0, degraded = 0;
@@ -46,4 +46,13 @@ export function statusOf(tl) {
   if (tl.critical) return 'critical';
   if (tl.attention > 0 || tl.problems > 0) return 'degraded';
   return tl.pending > 0 ? 'pending' : 'ok';
+}
+
+// wallOf is the wall screen's headline, from the counts of its monitors.
+// What nobody can judge is no problem that was found, but not "all OK"
+// either: it is named when there is nothing worse to say.
+export function wallOf(counts) {
+  const problems = (counts.critical || 0) + (counts.degraded || 0);
+  const apart = ['unreachable', 'unknown'].filter(k => counts[k]).map(k => [k, counts[k]]);
+  return { status: counts.critical ? 'critical' : problems ? 'degraded' : apart.length ? 'unknown' : 'ok', problems, apart: problems ? [] : apart };
 }

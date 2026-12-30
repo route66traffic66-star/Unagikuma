@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -12,8 +13,8 @@ import (
 // count the same set: the unhandled incidents. A monitor that cannot be
 // judged (UNKNOWN) has no incident, so it is named apart in the headline
 // and never counted as a problem; the public status page, which has no
-// incidents, counts the monitors that are critical or degraded and names
-// UNKNOWN apart too. The module is loaded through a file URL, which Windows
+// incidents, counts the monitors that are critical, degraded or behind
+// something that is down, and names UNKNOWN apart too. The module is loaded through a file URL, which Windows
 // needs (a bare D: path is not a URL node accepts).
 func TestHeadlineCountsAgreeWithBadge(t *testing.T) {
 	node, err := exec.LookPath("node")
@@ -57,6 +58,9 @@ func TestHeadlineCountsAgreeWithBadge(t *testing.T) {
 		{"public status page: critical and degraded, unknown apart",
 			map[string]int{"total": 6, "ok": 2, "critical": 1, "degraded": 2, "unknown": 1},
 			nil, tally{Problems: 3, Unknown: 1, Total: 6, Mark: "critical"}},
+		{"public status page: one behind a router that is down is down",
+			map[string]int{"total": 2, "ok": 1, "unreachable": 1},
+			nil, tally{Problems: 1, Total: 2, Mark: "critical"}},
 		// Degraded opens no incident: it is not "handled", it is named apart.
 		{"degraded only, no incident: not handled",
 			map[string]int{"total": 5, "ok": 4, "degraded": 1},
@@ -90,6 +94,39 @@ func TestHeadlineCountsAgreeWithBadge(t *testing.T) {
 		}
 		if got[0] != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.name, got[0], c.want)
+		}
+	}
+}
+
+// The wall screen never says "0 problems", nor "all OK", while a monitor
+// cannot be judged: it names what it does not know.
+func TestWallHeadline(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	srcBytes, err := os.ReadFile("ui/js/tally.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "tally.mjs")
+	if err := os.WriteFile(file, srcBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		`{"ok":3}`:                                `{"status":"ok","problems":0,"apart":[]}`,
+		`{"ok":3,"unknown":1}`:                    `{"status":"unknown","problems":0,"apart":[["unknown",1]]}`,
+		`{"ok":3,"unknown":1,"unreachable":2}`:    `{"status":"unknown","problems":0,"apart":[["unreachable",2],["unknown",1]]}`,
+		`{"critical":1,"degraded":1,"unknown":1}`: `{"status":"critical","problems":2,"apart":[]}`,
+		`{"degraded":1}`:                          `{"status":"degraded","problems":1,"apart":[]}`,
+	} {
+		out, err := exec.Command(node, "--input-type=module", "-e",
+			`import('node:url').then(u => import(u.pathToFileURL(process.argv[1]).href)).then(m => console.log(JSON.stringify(m.wallOf(JSON.parse(process.argv[2])))))`, file, in).CombinedOutput()
+		if err != nil {
+			t.Fatalf("node: %v\n%s", err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
 		}
 	}
 }

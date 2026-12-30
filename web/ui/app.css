@@ -757,9 +757,9 @@ body.wallpage {
 .wall-hex .name { width: 100%; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
 .wall-hex .st { font-size: calc(var(--w-cap) * 1em); font-weight: 700; text-transform: uppercase; letter-spacing: .12em; margin-top: .55em; opacity: .85; }
 .wall-hex.critical { background: linear-gradient(180deg, var(--w-crit), var(--w-crit-2)); color: #fff; animation: wallpulse 2.4s ease-in-out infinite; }
-.wall-hex.critical .name, .wall-hex.degraded .name, .wall-hex.unknown .name { font-weight: 700; }
+.wall-hex.critical .name, .wall-hex.degraded .name, .wall-hex.unknown .name, .wall-hex.unreachable .name { font-weight: 700; }
 .wall-hex.degraded { background: linear-gradient(180deg, var(--w-warn), var(--w-warn-2)); color: var(--w-warn-text); }
-.wall-hex.unknown { background: linear-gradient(180deg, var(--w-unk), var(--w-unk-2)); color: #fff; }
+.wall-hex.unknown, .wall-hex.unreachable { background: linear-gradient(180deg, var(--w-unk), var(--w-unk-2)); color: #fff; }
 .wall-hex.maintenance { background: var(--w-maint); color: var(--w-maint-text); }
 .wall-hex.pending, .wall-hex.paused { background: var(--w-off); color: var(--w-off-text); }
 .wall-hex.acked { animation: none; filter: saturate(.75); }
@@ -768,6 +768,7 @@ body.wallpage {
 .wall-ticker span { white-space: nowrap; display: inline-flex; align-items: center; gap: .5em; }
 .wall-ticker span::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: var(--w-crit); }
 .wall-ticker .degraded::before { background: var(--w-warn); }
+.wall-ticker .unknown::before, .wall-ticker .unreachable::before { background: var(--w-unk); }
 .wall-ticker b { color: var(--w-text); font-weight: 650; }
 .wall-msg { height: 100vh; display: grid; place-content: center; text-align: center; padding: var(--sp-6); color: var(--w-muted); }
 .wall-msg h1 { font-size: calc(var(--w-base) * var(--w-2xl)); color: var(--w-text); }
