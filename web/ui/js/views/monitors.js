@@ -19,8 +19,23 @@ function savedView() {
 const CHIPS = ['critical', 'degraded', 'unknown', 'ok', 'pending', 'paused'];
 
 function splitStatus(q) {
-  const m = q.match(/(^|\s)status:(\w+)/);
-  return { status: m ? m[2] : '', rest: q.replace(/(^|\s)status:\w+/, '').trim() };
+  const all = searchTerms(q);
+  const i = all.findIndex(w => /^status:\w+$/.test(w));
+  return { status: i < 0 ? '' : all[i].slice(7), rest: all.filter((_, j) => j !== i).join(' ') };
+}
+
+// The terms of a search are separated by spaces; a value that holds one is
+// written in double quotes (group:"Web servers").
+export function searchTerms(q) { return q.match(/(?:"[^"]*"|\S)+/g) || []; }
+export function bareTerm(w) { return w.replace(/"([^"]*)"/g, '$1'); }
+// searchTerm is the value of a k: term ("" when there is none), and
+// withTerm the search with that term set to v ("" takes it out).
+export function searchTerm(q, k) {
+  const w = searchTerms(q).find(x => x.startsWith(k + ':') && x.length > k.length + 1);
+  return w ? bareTerm(w.slice(k.length + 1)) : '';
+}
+export function withTerm(q, k, v) {
+  return [...searchTerms(q).filter(x => !x.startsWith(k + ':')), ...(v ? [k + ':' + (/\s/.test(v) ? '"' + v + '"' : v)] : [])].join(' ');
 }
 
 // MonitorTabs switches between the monitor list and the certificate and
@@ -126,7 +141,7 @@ export function Monitors({ query, phone }) {
   }, [list.data]);
   const rows = useMemo(() => {
     if (!list.data) return [];
-    const words = rest.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = searchTerms(rest.toLowerCase()).map(bareTerm).filter(Boolean);
     const order = phone && sort === 'status' ? failingFirst : (l) => l;
     return order(list.data.items.filter(r => {
       if (status && r.status !== status) return false;
@@ -159,9 +174,9 @@ export function Monitors({ query, phone }) {
   }, [list.data, status, rest, phone, sort]);
 
   // The group, region and tag filters are terms of the search.
-  const termOf = (k) => { const m = q.match(new RegExp('(^|\\s)' + k + ':(\\S+)')); return m ? m[2] : ''; };
+  const termOf = (k) => searchTerm(q, k);
   const setTerm = (k, v) => {
-    const next = (q.replace(new RegExp('(^|\\s)' + k + ':\\S+', 'g'), ' ') + (v ? ' ' + k + ':' + v : '')).replace(/\s+/g, ' ').trim();
+    const next = withTerm(q, k, v);
     setQ(next);
     replaceRoute(monitorsPath(next, sort));
   };

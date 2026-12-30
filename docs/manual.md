@@ -695,7 +695,7 @@ To keep two departments entirely apart (their own channels, people and settings)
 
 A region is a group of nodes (`region=` on `NODE` records). A monitor is checked by the nodes of its region (`region=north`); **global**, the default, is every node. **Advanced › Regions** (administrators) adds regions from nodes, changes their nodes, and deletes them: a deleted region's monitors move to global. Select monitors in the list and use **Move** to change their group or region in one change (administrators; it is in the audit log).
 
-The monitor list filters by group, region and tag; the search accepts `group:web`, `region:north` and `tag:db` as well.
+The monitor list filters by group, region and tag; the search accepts `group:web`, `region:north` and `tag:db` as well. A name with a space goes in double quotes: `group:"Web servers"`.
 
 Where notifications go:
 

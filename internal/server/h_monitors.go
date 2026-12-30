@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -437,9 +438,18 @@ type queryTerm struct {
 
 type query []queryTerm
 
+// queryTermRe is one term of a search: a value that holds a space is
+// written in double quotes (group:"Web servers").
+var queryTermRe = regexp.MustCompile(`(?:"[^"]*"|\S)+`)
+
+var quotedRe = regexp.MustCompile(`"([^"]*)"`)
+
 func parseQuery(s string) query {
 	var q query
-	for _, f := range strings.Fields(strings.ToLower(s)) {
+	for _, f := range queryTermRe.FindAllString(strings.ToLower(s), -1) {
+		if f = quotedRe.ReplaceAllString(f, "$1"); f == "" {
+			continue
+		}
 		t := queryTerm{}
 		if strings.HasPrefix(f, "-") && len(f) > 1 {
 			t.neg, f = true, f[1:]

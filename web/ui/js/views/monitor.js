@@ -226,7 +226,8 @@ function TLSCard({ tls }) {
 function PushBox({ name, fixed }) {
   const p = useFetch(() => get(`/monitors/${enc(name)}/push`), [name]);
   if (!p.data) return null;
-  const url = location.origin + p.data.path;
+  // From the page's base, so that a path prefix of a reverse proxy is in it.
+  const url = new URL(p.data.path.replace(/^\/+/, ''), document.baseURI).href;
   const rotate = async () => {
     if (!await confirmDialog(t('ui.push.rotate_confirm'), { danger: true })) return;
     try { p.setData(await post(`/monitors/${enc(name)}/push/rotate`)); toast(t('ui.push.rotated')); } catch (e) { toastError(e); }

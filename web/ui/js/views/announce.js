@@ -139,6 +139,6 @@ export function Notices({ tab }) {
 export function LinkCard({ page, k }) {
   return html`<div class="card"><div class="hd"><h2>${t('ui.look.' + k)}</h2></div><div class="bd col" style=${{ gap: 'var(--sp-3)' }}>
     <p class="small muted" style=${{ margin: 0 }}>${t('ui.look.' + k + '_hint')}</p>
-    <div class="row"><a class="btn" href=${'/' + page} target="_blank" rel="noopener">${t('ui.look.' + k + '_open')}</a></div>
+    <div class="row"><a class="btn" href=${page} target="_blank" rel="noopener">${t('ui.look.' + k + '_open')}</a></div>
   </div></div>`;
 }

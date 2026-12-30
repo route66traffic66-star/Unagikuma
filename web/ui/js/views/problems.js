@@ -282,11 +282,27 @@ const TABS = [['unhandled', 'ui.inc.tab.unhandled'], ['handled', 'ui.inc.tab.han
 const ProblemTabs = ({ tab }) => html`<div class="tabs">${TABS.map(([k, label]) => html`<a href=${'#/problems/' + k} class=${tab === k ? 'on' : ''} title=${tip(label)}>${t(label)}</a>`)}</div>`;
 
 
+// olderToo reads the first pages of a list of problems (200 to a page) as
+// one: read again when something changes, it neither loses nor repeats a
+// row that moved to the next page. fetchPage(before) gives one page.
+export async function olderToo(fetchPage, pages) {
+  let all = null;
+  for (let i = 0; i < pages && (!all || all.next_cursor); i++) {
+    const p = await fetchPage(all ? all.next_cursor : 0);
+    const machines = all ? [...all.machines, ...(p.machines || []).filter(m => !all.machines.some(x => x.id === m.id))] : p.machines || [];
+    all = { ...p, items: [...(all ? all.items : []), ...p.items], machines };
+  }
+  return all;
+}
+
 export function Problems({ tab }) {
   useDocTitle(t('ui.nav.problems'));
   const [selected, setSelected] = useState(new Set());
  const [site,setSite]=useState('');
-  const list = useFetch(() => get('/incidents?state=' + tab + '&limit=200&site='+encodeURIComponent(site)), [tab,site]);
+  // Resolved and All go back page by page; the open ones come whole.
+  const [older, setOlder] = useState({ of: '', pages: 1 });
+  const of = tab + ' ' + site, pages = older.of === of ? older.pages : 1;
+  const list = useFetch(() => olderToo((before) => get('/incidents?state=' + tab + '&limit=200&site=' + encodeURIComponent(site) + (before ? '&before=' + before : '')), pages), [tab, site, pages]);
   useLive(['incident', 'state'], list.reload, 800);
   const ov = useFetch(() => get('/overview'), []);
   useLive(['incident', 'state', 'serial', 'directory'], ov.reload, 800);
@@ -318,6 +334,7 @@ export function Problems({ tab }) {
     <div class="card scroll"><div class="bd flush">
       <${ErrorBox} error=${list.error} retry=${list.reload} />
       ${list.data ? html`<${IncidentList} items=${list.data.items} machines=${list.data.machines} reload=${list.reload} selectable=${selectable} selected=${selected} setSelected=${setSelected} empty=${empty} />` : html`<${Loading} />`}
+      ${list.data && list.data.next_cursor && html`<div class="row" style=${{ padding: 'var(--sp-3)' }}><button class="btn" disabled=${list.loading} onClick=${() => setOlder({ of, pages: pages + 1 })}>${t('ui.more')}</button></div>`}
     </div></div>
   </div>`;
 }
