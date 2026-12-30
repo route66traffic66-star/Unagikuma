@@ -112,7 +112,7 @@ func (e *Engine) apply(cfg Config) {
 	e.children = indexChildren(e.monitors)
 	e.hosts.stale = true
 	if e.maintOf == nil {
-		e.maintOf, e.maintOpen = map[string]string{}, map[string]time.Time{}
+		e.maintOf = map[string]string{}
 	}
 	e.checkMaint(now)
 	for name := range oldMon {
@@ -141,6 +141,7 @@ func (e *Engine) apply(cfg Config) {
 	}
 	e.scheduleReminder(now)
 	e.scheduleReport(now)
+	e.periodsChanged(now)
 	if first {
 		e.holdRestored(now)
 		// Restore runs before the first Apply, when no monitor or site is
@@ -217,8 +218,14 @@ func (e *Engine) intervalFor(m *MonitorSpec, rt *monRuntime) time.Duration {
 // Restore seeds the engine with persisted state before the first Apply.
 func (e *Engine) Restore(states []StateRecord, incidents []*Incident, intents []*Intent) {
 	for _, s := range states {
-		e.states[s.Name] = &monRuntime{State: s.State, DefHash: s.DefHash, LastCheck: s.LastCheck, LastChange: s.LastChange,
+		rt := &monRuntime{State: s.State, DefHash: s.DefHash, LastCheck: s.LastCheck, LastChange: s.LastChange,
 			LastReason: s.Reason, LastDetail: s.Detail}
+		if s.State.Avail == StatusCritical {
+			// It was failing already: a problem told only now did not
+			// begin with this start.
+			rt.FailSince = s.LastChange
+		}
+		e.states[s.Name] = rt
 	}
 	for _, inc := range incidents {
 		if inc.State.Closed {

@@ -31,6 +31,29 @@ func (s *Store) SaveState(r engine.StateRecord) { s.batch.add(item{state: &r}) }
 // DeleteState forgets a monitor (batched, in order with SaveState).
 func (s *Store) DeleteState(name string) { s.batch.add(item{unstate: name}) }
 
+// keyWindows is the setting that keeps the open maintenance windows.
+const keyWindows = "maint_open"
+
+// Windows keeps which maintenance windows are open and until when (batched).
+func (s *Store) Windows(open map[string]time.Time) {
+	if open == nil {
+		open = map[string]time.Time{}
+	}
+	s.batch.add(item{windows: open})
+}
+
+// OpenWindows are the windows that were open when they were last kept (for
+// engine.RestoreWindows).
+func (s *Store) OpenWindows() (map[string]time.Time, error) {
+	s.batch.flushNow()
+	v, err := s.Setting(keyWindows)
+	if err != nil || v == "" {
+		return nil, err
+	}
+	var open map[string]time.Time
+	return open, json.Unmarshal([]byte(v), &open)
+}
+
 // States loads every persisted monitor state (for engine.Restore).
 func (s *Store) States() ([]engine.StateRecord, error) {
 	s.batch.flushNow() // states still queued are part of the answer
@@ -339,6 +362,7 @@ type item struct {
 	state    *engine.StateRecord
 	unstate  string
 	value    *valueItem
+	windows  map[string]time.Time // the open maintenance windows (nil: not this)
 }
 
 type valueItem struct {
@@ -789,6 +813,8 @@ func (b *batcher) flushCore(items []item, sites []*siteRow) bool {
 			_, err = tx.Exec(`DELETE FROM monitor_state WHERE name=?`, it.unstate)
 		case it.value != nil:
 			_, err = tx.Exec(`INSERT INTO value_samples(monitor,def_hash,at,v) VALUES(?,?,?,?)`, it.value.monitor, it.value.defHash, ms(it.value.at), it.value.v)
+		case it.windows != nil:
+			_, err = tx.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, keyWindows, mustJSON(it.windows))
 		case it.counter != "":
 			_, err = tx.Exec(`INSERT INTO counters(day,name,n) VALUES(?,?,?) ON CONFLICT(day,name) DO UPDATE SET n=n+excluded.n`,
 				s.now().Format("2006-01-02"), it.counter, it.n)

@@ -36,12 +36,15 @@ type stageSink struct {
 	states     map[string]StateRecord
 	deliveries []DeliveryRecord
 	decisions  []Decision
+	windows    map[string]time.Time
 }
 
 func (s *stageSink) SaveState(r StateRecord)   { s.states[r.Name] = r }
 func (s *stageSink) DeleteState(n string)      { delete(s.states, n) }
 func (s *stageSink) Delivery(r DeliveryRecord) { s.deliveries = append(s.deliveries, r) }
 func (s *stageSink) Decision(d Decision)       { s.decisions = append(s.decisions, d) }
+
+func (s *stageSink) Windows(open map[string]time.Time) { s.windows = open }
 
 // newStage starts at a time (UTC) with monitors that all pass, checked
 // every ten seconds, and the channels named, in one policy that uses them
@@ -54,7 +57,8 @@ func newStage(t *testing.T, at string, monitors, channels []string, change func(
 	}
 	s := &stage{t: t, now: now, sink: &stageSink{memSink: newMemSink(), states: map[string]StateRecord{}},
 		got: map[string][]notify.Message{}, refuse: map[string]func(*notify.Message) bool{}, down: map[string]bool{}}
-	set := map[string]string{"localnet.enabled": "off", "engine.first-round-delay": "0s", "suspend.recheck-spread": "0s", "notify.group-wait": "0s"}
+	set := map[string]string{"localnet.enabled": "off", "engine.first-round-delay": "0s", "suspend.recheck-spread": "0s", "notify.group-wait": "0s",
+		"notify.daily-reminder": "off", "notify.daily-report": "off"}
 	for _, kv := range extra {
 		k, v, _ := strings.Cut(kv, "=")
 		set[k] = v
@@ -122,6 +126,7 @@ func (s *stage) restart(after time.Duration) {
 		ins = append(ins, in)
 	}
 	s.e.Restore(states, incs, ins)
+	s.e.RestoreWindows(s.sink.windows)
 	s.e.Apply(s.cfg)
 }
 
@@ -188,6 +193,11 @@ func (s *stage) kinds(ch string) string {
 func (s *stage) want(ch, kinds string) {
 	s.t.Helper()
 	if got := s.kinds(ch); got != kinds {
+		for _, m := range s.got[ch] {
+			if m.Monitor == "" {
+				s.t.Logf("%s: %s", m.Kind, m.Body)
+			}
+		}
 		s.t.Fatalf("at %s %s has received %q, want %q", s.now.Format("15:04:05"), ch, got, kinds)
 	}
 }

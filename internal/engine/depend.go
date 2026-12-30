@@ -114,9 +114,12 @@ func (e *Engine) setUnreachable(m *MonitorSpec, rt *monRuntime, parent string, o
 // judged. A parent that recovered gives its unreachable children one more
 // check of their own before they may notify.
 func (e *Engine) afterJudge(m *MonitorSpec, rt *monRuntime, t Transition, now time.Time) {
-	// A hold is not persisted: after a restart a child can be HARD
-	// CRITICAL with no incident. Decide it again.
-	if len(m.Parents) > 0 && rt.Dep == nil && !t.EnterHard && rt.State.Avail == StatusCritical && rt.State.Hard {
+	// HARD CRITICAL with no incident, and nothing that explains it: the
+	// failure was held back (a hold on a parent, a maintenance window, a
+	// pause) by a process that has ended or by something that is over.
+	// Decide it again.
+	if rt.Dep == nil && !t.EnterHard && rt.State.Avail == StatusCritical && rt.State.Hard &&
+		!rt.State.Held && rt.State.OKStreak == 0 && !e.inMaint(m.Name) {
 		if inc := e.byMonitor[m.Name]; inc == nil || !inc.State.Open() {
 			e.childFailed(m, rt, e.policy(m.Policy), now)
 		}

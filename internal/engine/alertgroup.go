@@ -672,7 +672,11 @@ func (e *Engine) describe(in *Intent, incs, down []*Incident, now time.Time) (al
 	msg.Group = group
 	msg.Monitor, msg.Type, msg.Depth, msg.Description, msg.Detail = incs[0].Monitor, "", "", "", ""
 	msg.Target = clipTo(strings.Join(names, ", "), 200)
-	msg.Time, msg.Duration = now, now.Sub(since)
+	end := now
+	if back {
+		end = lastBack(incs, now)
+	}
+	msg.Time, msg.Duration = end, end.Sub(since)
 	msg.Tags = nil
 	msg.Status = StatusCritical
 	switch {
@@ -723,6 +727,21 @@ func earlier(a, b time.Time) time.Time {
 		return b
 	}
 	return a
+}
+
+// lastBack is when the last of some incidents was over; it may be told
+// later than that.
+func lastBack(incs []*Incident, now time.Time) time.Time {
+	var last time.Time
+	for _, inc := range incs {
+		if inc.State.ResolvedAt.IsZero() {
+			return now
+		}
+		if inc.State.ResolvedAt.After(last) {
+			last = inc.State.ResolvedAt
+		}
+	}
+	return last
 }
 
 func clipTo(s string, n int) string {

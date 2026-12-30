@@ -50,6 +50,9 @@ type ChainStep struct {
 type Delivery struct {
 	Mode  string      `json:"mode,omitempty"`
 	Steps []ChainStep `json:"steps"`
+	// Round counts how often the whole chain was tried again after no
+	// channel took the message.
+	Round int `json:"round,omitempty"`
 }
 
 // DeliveryStatus summarises a delivery.
@@ -84,9 +87,11 @@ func (s ChainStep) terminal() bool {
 	return s.State == StepOK || s.State == StepFailed || s.State == StepSkipped
 }
 
+const outsidePeriod = "outside its time period"
+
 // Skip marks step i as outside its channel's time period.
 func (d *Delivery) Skip(i int) {
-	d.Steps[i].State, d.Steps[i].Error = StepSkipped, "outside its time period"
+	d.Steps[i].State, d.Steps[i].Error = StepSkipped, outsidePeriod
 }
 
 // Recover turns steps left "sending" by a crash back into pending ones.
@@ -156,6 +161,16 @@ func (d *Delivery) Finish(i int, ok bool, errMsg string, now time.Time, retries 
 	default:
 		s.State, s.Error, s.RetryAt = StepFailed, errMsg, time.Time{}
 	}
+}
+
+// Unused reports whether every step was skipped: nobody was sent anything.
+func (d *Delivery) Unused() bool {
+	for _, s := range d.Steps {
+		if s.State != StepSkipped {
+			return false
+		}
+	}
+	return len(d.Steps) > 0
 }
 
 // Status reports the overall state without considering pauses. Skipped

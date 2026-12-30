@@ -70,7 +70,7 @@ func (e *Engine) dispatchIntents(ctx context.Context, wg *sync.WaitGroup) {
 		if in.redo {
 			e.retell(in, now)
 		}
-		if e.backstop(in, now) {
+		if e.waitForPeriod(in, now) || e.backstop(in, now) {
 			continue
 		}
 		steps, st := in.Delivery.Next(now, paused)
@@ -110,9 +110,9 @@ func (e *Engine) dispatchIntents(ctx context.Context, wg *sync.WaitGroup) {
 					ch.Channel.Opts = ch.ReportOpts
 				}
 			}
-			if !e.inPeriod(ch, now) {
+			if e.offHours(ch, now) {
 				in.Delivery.Skip(i)
-				in.Attempts = append(in.Attempts, notify.Attempt{Channel: name, Error: "outside its time period"})
+				in.Attempts = append(in.Attempts, notify.Attempt{Channel: name, Error: outsidePeriod})
 				continue
 			}
 			if e.heldTooLong(in, i, name, now) {
@@ -288,6 +288,11 @@ func (e *Engine) onAttempt(a attemptResult) {
 // finishIntent closes a delivered or failed intent.
 func (e *Engine) finishIntent(in *Intent, now time.Time) {
 	if _, ok := e.intents[in.ID]; !ok {
+		return
+	}
+	if in.Delivery.Unused() && !in.Message.DryRun && !slices.ContainsFunc(in.Attempts, func(a notify.Attempt) bool { return a.Error != outsidePeriod }) {
+		e.dropIntent(in, now)
+		e.notInPeriod(in)
 		return
 	}
 	delete(e.intents, in.ID)
@@ -518,7 +523,7 @@ func (e *Engine) coalesce(now time.Time) {
 	byAudience := map[audience][]*Intent{}
 	var order []audience
 	for _, in := range e.pendingIntents() {
-		if !in.held.IsZero() || in.System || in.Message.DryRun || len(in.Delivery.Steps) == 0 || in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 {
+		if !in.held.IsZero() || waits(in, now) || in.System || in.Message.DryRun || len(in.Delivery.Steps) == 0 || in.Delivery.Pos() > 0 || in.Delivery.Steps[0].Attempts > 0 {
 			continue // only untouched, mergeable notices
 		}
 		switch NoticeKind(in.Kind) {
@@ -578,6 +583,12 @@ func (e *Engine) coalesce(now time.Time) {
 			e.digest(pol, chain, false, title, status, body+"\n\n"+netBody, q, now)
 		}
 	}
+}
+
+// waits reports a recovery that is put off on purpose: it queues for
+// nothing, and a summary would tell it early.
+func waits(in *Intent, now time.Time) bool {
+	return in.Kind == string(NoticeRecovery) && now.Before(in.DueAt)
 }
 
 // unionChain is two audiences as one chain, each channel once: an

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"time"
 
 	"github.com/githubflyideas/unagikuma/internal/schedule"
@@ -30,6 +31,17 @@ type MaintView struct {
 	NextEnd  time.Time `json:"next_end,omitzero"`
 }
 
+// WindowSink is implemented by sinks that keep which maintenance windows
+// are open and until when, so that a server started again inside one does
+// not announce it a second time, and says when one has ended meanwhile.
+type WindowSink interface {
+	Windows(open map[string]time.Time)
+}
+
+// RestoreWindows tells the engine which windows were open when the last
+// process ended. Call it before the first Apply.
+func (e *Engine) RestoreWindows(open map[string]time.Time) { e.maintOpen = open }
+
 func (e *Engine) inMaint(monitor string) bool {
 	_, ok := e.maintOf[monitor]
 	return ok
@@ -58,7 +70,10 @@ func (e *Engine) checkMaint(now time.Time) {
 	}
 	for _, mt := range e.cfg.Maints {
 		_, isOpen := open[mt.Name]
-		_, wasOpen := e.maintOpen[mt.Name]
+		until, wasOpen := e.maintOpen[mt.Name]
+		if isOpen && wasOpen && now.Sub(until) > time.Minute {
+			wasOpen = false // that one ended while the server was off; this is the next
+		}
 		switch {
 		case isOpen && !wasOpen:
 			e.event(Event{Type: EventSystem, Severity: "info", Message: "maintenance started: " + mt.Title,
@@ -73,6 +88,9 @@ func (e *Engine) checkMaint(now time.Time) {
 			}
 		}
 	}
+	if s, ok := e.deps.Sink.(WindowSink); ok && !maps.EqualFunc(open, e.maintOpen, time.Time.Equal) {
+		s.Windows(open)
+	}
 	prev := e.maintOf
 	e.maintOf, e.maintOpen = active, open
 	// Failures held during the window are notified when it closes.
@@ -81,8 +99,8 @@ func (e *Engine) checkMaint(now time.Time) {
 			continue
 		}
 		m, rt := e.monitors[name], e.states[name]
-		if m == nil || rt == nil || rt.Dep != nil || rt.State.Avail != StatusCritical || !rt.State.Hard {
-			continue
+		if m == nil || rt == nil || m.Paused || rt.Dep != nil || rt.State.Avail != StatusCritical || !rt.State.Hard {
+			continue // paused: its next check says how it is, once it is resumed
 		}
 		if inc := e.byMonitor[name]; inc == nil || !inc.State.Open() {
 			e.childFailed(m, rt, e.policy(m.Policy), now)

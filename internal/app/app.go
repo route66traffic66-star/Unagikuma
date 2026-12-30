@@ -330,6 +330,9 @@ func (a *App) restoreEngine() error {
 	incidents, _ := st.OpenIncidents()
 	intents, _ := st.PendingIntents()
 	a.engine.Restore(states, incidents, intents)
+	if windows, err := st.OpenWindows(); err == nil {
+		a.engine.RestoreWindows(windows)
+	}
 	// The clean-up keeps as much as the rules need, so all of it is theirs.
 	if v, err := st.ValueSamples(a.now().Add(-valuerule.MaxSpan - 24*time.Hour)); err == nil {
 		a.engine.LoadValues(v)

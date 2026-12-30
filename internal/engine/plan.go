@@ -126,6 +126,10 @@ type IncidentState struct {
 	// silenced); they are reported once in the deferred summary.
 	QuietFlaps int       `json:"quiet_flaps,omitzero"`
 	SummaryDue time.Time `json:"summary_due,omitzero"`
+	// Owed: a recovery that could not be told when it was due (a
+	// maintenance window); SummaryDue is when it is due again. Until then
+	// its readers believe the problem goes on.
+	Owed bool `json:"owed,omitzero"`
 	// Group is the id of the message this incident was told in together
 	// with others (see alertgroup.go); "" when it was told on its own.
 	Group string `json:"group,omitzero"`
@@ -190,6 +194,18 @@ func (s *IncidentState) NotDelivered(now time.Time, wait, most time.Duration) {
 	}
 }
 
+// PutOff takes back a problem notification that no channel may carry
+// before until: it does not count, and the next one is due then.
+func (s *IncidentState) PutOff(until time.Time) {
+	if s.NotifyCount > 0 {
+		s.NotifyCount--
+	}
+	s.Capped, s.Undelivered, s.RetryAt = false, 0, until
+	if s.ToldUp {
+		s.DownAgain = until
+	}
+}
+
 // Open reports whether the incident is currently failing.
 func (s *IncidentState) Open() bool { return !s.Closed && s.ResolvedAt.IsZero() }
 
@@ -197,9 +213,19 @@ func (s *IncidentState) quiet(now time.Time) bool {
 	return s.Capped || s.Acked || now.Before(s.SilencedUntil)
 }
 
-// Reopenable reports whether a new HARD failure at now reopens s.
+// OweRecovery books a recovery that cannot be told now and is due at until.
+func (s *IncidentState) OweRecovery(until time.Time) {
+	if s.Closed || s.ResolvedAt.IsZero() {
+		return
+	}
+	s.Owed, s.SummaryDue, s.ToldUp = true, until, false
+}
+
+// Reopenable reports whether a new HARD failure at now reopens s. While a
+// recovery is owed nobody has heard that it was over: whenever it fails
+// again, the same problem goes on.
 func (s *IncidentState) Reopenable(now time.Time, p NotifyPolicy) bool {
-	return s != nil && !s.Closed && !s.ResolvedAt.IsZero() && now.Sub(s.ResolvedAt) < p.ReopenWindow
+	return s != nil && !s.Closed && !s.ResolvedAt.IsZero() && (s.Owed || now.Sub(s.ResolvedAt) < p.ReopenWindow)
 }
 
 // Fail handles entry into HARD. With a reopenable prev it reopens it (same
@@ -213,7 +239,7 @@ func Fail(prev *IncidentState, now time.Time, reasonClass string, p NotifyPolicy
 	}
 	s = prev
 	upFor := now.Sub(s.ResolvedAt)
-	s.ResolvedAt, s.SummaryDue = time.Time{}, time.Time{}
+	s.ResolvedAt, s.SummaryDue, s.Owed = time.Time{}, time.Time{}, false
 	s.HardAt = now
 	s.ReopenCount++
 	events = append(events, IncidentReopened)
@@ -261,7 +287,7 @@ func downAgainAfter(p NotifyPolicy) time.Duration {
 // sent books one problem notification.
 func (s *IncidentState) sent(kind NoticeKind, now time.Time, max int) PlannedNotice {
 	s.NotifyCount++
-	s.LastNotifyAt, s.DownAgain = now, time.Time{}
+	s.LastNotifyAt, s.DownAgain, s.RetryAt = now, time.Time{}, time.Time{}
 	if max > 0 && s.NotifyCount >= max {
 		s.Capped = true
 	}
@@ -286,7 +312,7 @@ func Advance(s *IncidentState, now time.Time, p NotifyPolicy) (notices []Planned
 	if !s.ResolvedAt.IsZero() {
 		if !s.SummaryDue.IsZero() && !now.Before(s.SummaryDue) {
 			notices = append(notices, PlannedNotice{Kind: NoticeRecovery, Seq: s.NotifyCount, Max: p.max(s.Low), Flaps: s.QuietFlaps})
-			s.SummaryDue, s.QuietFlaps, s.ToldUp = time.Time{}, 0, true
+			s.SummaryDue, s.Owed, s.QuietFlaps, s.ToldUp = time.Time{}, false, 0, true
 		}
 		if now.Sub(s.ResolvedAt) >= p.ReopenWindow && s.SummaryDue.IsZero() {
 			s.Closed = true

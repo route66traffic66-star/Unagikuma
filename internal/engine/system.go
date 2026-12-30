@@ -126,6 +126,7 @@ func (e *Engine) openSystemAs(key, policy, title, detail string, now time.Time) 
 	}
 	inc := &Incident{Kind: IncidentSystem, System: key, Policy: pol.Name, Title: title, Reason: key, Detail: detail}
 	np := e.effectivePolicy(inc, pol)
+	e.dropWaitingRecovery(prev, now)
 	st, notices, _ := Fail(prevState, now, key, np)
 	if prev != nil && st == &prev.State {
 		inc = prev

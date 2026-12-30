@@ -37,6 +37,7 @@ func (e *Engine) monitorFailed(m *MonitorSpec, rt *monRuntime, pol PolicySpec, n
 	if prev != nil {
 		prevState = &prev.State
 	}
+	e.dropWaitingRecovery(prev, now)
 	st, notices, events := Fail(prevState, now, reasonClass(rt.LastReason), pol.Notify)
 	inc := prev
 	if prev == nil || st != &prev.State {
@@ -60,6 +61,20 @@ func (e *Engine) monitorFailed(m *MonitorSpec, rt *monRuntime, pol PolicySpec, n
 		e.event(Event{Type: EventIncident, Severity: "critical", Monitor: m.Name, Message: "incident opened", Data: map[string]any{"msg": "incident_opened", "incident_id": inc.ID, "reason": inc.Reason}})
 	}
 	e.notices(inc, notices, now)
+}
+
+// dropWaitingRecovery takes back a recovery that waits for its channels
+// (a time period, a retry) when the problem goes on.
+func (e *Engine) dropWaitingRecovery(inc *Incident, now time.Time) {
+	if inc == nil || inc.State.Closed {
+		return
+	}
+	for _, in := range e.intents {
+		if waits(in, now) && in.IncidentID == inc.ID && len(in.Covers) == 0 {
+			e.dropIntent(in, now)
+			inc.State.ToldUp = false
+		}
+	}
 }
 
 // monitorRecovered handles a HARD CRITICAL monitor recovering.
@@ -148,8 +163,9 @@ func (e *Engine) advanceIncidents(now time.Time) {
 				continue
 			}
 		}
-		// Repeats wait while the monitor is in maintenance.
-		if inc.State.Open() && e.maintenanceIncident(inc) {
+		// Repeats wait while the monitor is in maintenance, and so does a
+		// recovery that is still to be told.
+		if (inc.State.Open() || !inc.State.SummaryDue.IsZero()) && e.maintenanceIncident(inc) {
 			continue
 		}
 		// A paused monitor is not checked, so nothing new is known about
@@ -218,8 +234,9 @@ func (e *Engine) notices(inc *Incident, ns []PlannedNotice, now time.Time) {
 	}
 	class, evidence := e.classOf(inc)
 	why := ""
+	muted := e.policy(inc.Policy).Mute && inc.Kind != IncidentSystem
 	switch {
-	case e.policy(inc.Policy).Mute && inc.Kind != IncidentSystem:
+	case muted:
 		why = "muted"
 		e.event(Event{Type: EventNotify, Severity: "info", Monitor: inc.Monitor, Message: "not notified: muted", Data: map[string]any{"msg": "not_notified_muted"}})
 	case e.maintenanceIncident(inc):
@@ -228,8 +245,16 @@ func (e *Engine) notices(inc *Incident, ns []PlannedNotice, now time.Time) {
 	}
 	if why != "" {
 		for _, n := range ns {
+			note := why
+			if n.Kind == NoticeRecovery && !muted {
+				// Who was told of the problem hears that it is over when
+				// the window closes, if it still is.
+				inc.State.OweRecovery(now)
+				e.saveIncident(inc)
+				note = "maintenance window: told when it closes"
+			}
 			e.decide(Decision{IncidentID: inc.ID, Monitor: inc.Monitor, Kind: string(n.Kind), Step: LedSuppressed, Class: class,
-				Evidence: evidence, DetectedAt: inc.State.HardAt, Note: why})
+				Evidence: evidence, DetectedAt: inc.State.HardAt, Note: note})
 		}
 		return
 	}
@@ -315,6 +340,10 @@ func (e *Engine) message(inc *Incident, n PlannedNotice, now time.Time) notify.M
 		GlobalIncidentID: inc.GlobalID, Reason: inc.Reason, Detail: inc.Detail, Count: n.Seq, Max: n.Max, IncidentID: inc.ID,
 		Duration: now.Sub(inc.State.Since()), Time: now, Instance: e.cfg.Instance, Lang: e.cfg.Lang,
 	}
+	if end := inc.State.ResolvedAt; n.Kind == NoticeRecovery && !end.IsZero() {
+		// Told later than it ended: it lasted until it ended.
+		msg.Time, msg.Duration = end, end.Sub(inc.State.Since())
+	}
 	if inc.Kind == IncidentLow || inc.Kind == IncidentRegional {
 		msg.Priority = "low"
 	}
@@ -344,6 +373,8 @@ func (e *Engine) message(inc *Incident, n PlannedNotice, now time.Time) notify.M
 		msg.Status = StatusOK
 		if n.Flaps > 0 {
 			msg.Body = e.text("recovered_after_flaps", n.Flaps)
+		} else if now.Sub(msg.Time) > time.Minute {
+			e.toldLate(&msg)
 		}
 	}
 	if e.localnet.Released() && inc.Kind != IncidentSystem && n.Kind != NoticeRecovery {
