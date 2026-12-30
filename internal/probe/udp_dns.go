@@ -5,7 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"math"
+	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -304,6 +307,14 @@ func rdataText(msg []byte, typ uint16, off, n int) string {
 			i += 1 + l
 		}
 		return strings.Join(parts, "")
+	case 33:
+		if text, ok := rdataSRV(msg, off, n); ok {
+			return text
+		}
+	case 257:
+		if text, ok := rdataCAA(data); ok {
+			return text
+		}
 	case 6:
 		mname, p1, err1 := readName(msg, off)
 		rname, p2, err2 := readName(msg, p1)
@@ -313,6 +324,52 @@ func rdataText(msg []byte, typ uint16, off, n int) string {
 		}
 	}
 	return fmt.Sprintf("% x", data)
+}
+
+// rdataSRV and rdataCAA write a record as dig does.
+func rdataSRV(msg []byte, off, n int) (string, bool) {
+	if n < 7 {
+		return "", false
+	}
+	name, _, err := readName(msg, off+6)
+	at := func(i int) uint16 { return binary.BigEndian.Uint16(msg[off+i:]) }
+	return fmt.Sprintf("%d %d %d %s", at(0), at(2), at(4), name), err == nil
+}
+
+func rdataCAA(data []byte) (string, bool) {
+	if len(data) < 2 || len(data) < 2+int(data[1]) {
+		return "", false
+	}
+	tag, value := data[2:2+data[1]], data[2+data[1]:]
+	return fmt.Sprintf("%d %s %q", data[0], tag, value), true
+}
+
+// dnsOverTCP asks again for an answer that did not fit a datagram.
+func dnsOverTCP(ctx context.Context, peer string, req []byte) (dnsMsg, []byte, error) {
+	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", peer)
+	if err != nil {
+		return dnsMsg{}, nil, err
+	}
+	defer c.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = c.SetDeadline(dl)
+	}
+	if _, err := c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(req))), req...)); err != nil {
+		return dnsMsg{}, nil, err
+	}
+	var size [2]byte
+	if _, err := io.ReadFull(c, size[:]); err != nil {
+		return dnsMsg{}, nil, err
+	}
+	resp := make([]byte, binary.BigEndian.Uint16(size[:]))
+	if _, err := io.ReadFull(c, resp); err != nil {
+		return dnsMsg{}, nil, err
+	}
+	m, err := parseDNS(resp)
+	if err == nil && m.ID != binary.BigEndian.Uint16(req) {
+		err = errDNSFormat
+	}
+	return m, resp, err
 }
 
 func runDNS(ctx context.Context, p udpPlan, o opts) Result {
@@ -338,6 +395,14 @@ func runDNS(ctx context.Context, p udpPlan, o opts) Result {
 		return udpFail(u, err, req, o, "")
 	}
 	m, perr := parseDNS(resp)
+	cut := ""
+	if perr == nil && m.TC && content {
+		if whole, b, err := dnsOverTCP(ctx, u.peer, req); err == nil {
+			m, resp = whole, b
+		} else {
+			cut = "; the answer is cut short, and asking for all of it over TCP failed: " + oneLine(err.Error())
+		}
+	}
 	res := Result{Latency: lat, Evidence: newEvidence(u.peer, req, resp), Metrics: map[string]float64{"latency_ms": ms(lat)}}
 	if perr != nil {
 		res.Vote, res.Reason, res.Detail = VoteFail, ReasonProtoError, "malformed DNS reply"
@@ -357,6 +422,7 @@ func runDNS(ctx context.Context, p udpPlan, o opts) Result {
 		return res
 	}
 	dnsContent(&res, m, name, qtype, o)
+	res.Detail += cut
 	return res
 }
 
@@ -420,7 +486,17 @@ func dnsContent(res *Result, m dnsMsg, name string, qtype uint16, o opts) {
 			res.Detail = problem
 			return
 		}
-		if problem := answersProblem(texts, o.str("expect", ""), o.str("expect-all", ""), exactAnswers(typeName(qtype))); problem != "" {
+		exact, all := exactAnswers(typeName(qtype)), o.str("expect-all", "")
+		problem = answersProblem(texts, o.str("expect", ""), "", exact)
+		if problem == "" && answersProblem(texts, "", all, exact) != "" {
+			// The aliases on the way are no answers, though a list may name them.
+			var records []string
+			for _, r := range final {
+				records = append(records, r.Text)
+			}
+			problem = answersProblem(records, "", all, exact)
+		}
+		if problem != "" {
 			res.Detail = problem
 			return
 		}
@@ -444,13 +520,7 @@ func exactAnswers(qtype string) bool {
 // sameName compares two answers as DNS does: ignoring case and the dot at
 // the end, and an IPv6 address by its value and not its spelling.
 func sameName(a, b string) bool {
-	a, b = strings.TrimSuffix(strings.TrimSpace(a), "."), strings.TrimSuffix(strings.TrimSpace(b), ".")
-	if x, err := netip.ParseAddr(a); err == nil {
-		if y, err := netip.ParseAddr(b); err == nil {
-			return x == y
-		}
-	}
-	return strings.EqualFold(a, b)
+	return canonicalAnswer(a) == canonicalAnswer(b)
 }
 
 // answersProblem says what is wrong with the answers: none matches exp
@@ -473,22 +543,26 @@ func answersProblem(texts []string, exp, all string, exact bool) string {
 	if all == "" {
 		return ""
 	}
-	want := map[string]bool{}
+	want, got := map[string]bool{}, map[string]bool{}
 	for _, v := range strings.Split(all, ",") {
-		if v = strings.TrimSuffix(strings.TrimSpace(v), "."); v != "" {
-			want[strings.ToLower(v)] = true
+		if v = canonicalAnswer(v); v != "" {
+			want[v] = true
 		}
 	}
-	got := map[string]bool{}
 	for _, t := range texts {
-		got[strings.ToLower(strings.TrimSuffix(t, "."))] = true
+		got[canonicalAnswer(t)] = true
 	}
-	same := len(got) == len(want)
-	for v := range want {
-		same = same && got[v]
-	}
-	if !same {
+	if !maps.Equal(got, want) {
 		return fmt.Sprintf("answers %s, expected exactly %s", strings.Join(texts, ", "), all)
 	}
 	return ""
+}
+
+// canonicalAnswer writes an answer one way, for sameName's rules.
+func canonicalAnswer(s string) string {
+	s = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), "."))
+	if a, err := netip.ParseAddr(s); err == nil {
+		return a.String()
+	}
+	return s
 }
