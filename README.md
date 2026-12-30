@@ -153,4 +153,4 @@ Type the new password twice (it is not shown). Add `--generate` to get a random 
 ## License
 
 Unagikuma Source-Available License 1.0, see [LICENSE](LICENSE). Production use is free within the free limits (5 administrator accounts; 500 monitors on a single installation, in a cluster 500 shared plus 50 of each site's own and 3 nodes), without getting around them, and not as a service for others; beyond that a commercial licence is needed. It never becomes open source: there is no change date. Offering it to others as a hosted, managed, embedded, OEM or white-label product needs a written agreement. Releases up to v2.6.37 were published under the Apache License 2.0 and v2.7.0 to v3.1.5 under the Business Source License 1.1; they stay under the licence they were published with.
-The name is a quiet nod to the tools that came before it: Nagios, which pioneered this kind of monitoring, and Uptime Kuma, 
+The name is a quiet nod to the tools that came before it: Nagios, which pioneered this kind of monitoring, and Uptime Kuma.
