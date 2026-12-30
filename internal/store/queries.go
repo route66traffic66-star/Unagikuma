@@ -849,7 +849,7 @@ func (s *Store) Prune(r Retention) error {
 	if _, err := s.core.Exec(`DELETE FROM merged WHERE tbl='incidents' AND local_id NOT IN(SELECT id FROM incidents)`); err != nil && first == nil {
 		first = err
 	}
-	err := s.pruneAudit(ms(now.Add(-audit)))
+	err := s.pruneAudit(ms(now.Add(-audit)), ms(now))
 	if err == nil {
 		_, err = s.core.Exec(`DELETE FROM site_audit AS old WHERE origin_id<COALESCE((SELECT min(origin_id) FROM site_audit AS kept WHERE kept.site=old.site AND kept.at>=?),(SELECT max(origin_id) FROM site_audit AS tip WHERE tip.site=old.site))`, ms(now.Add(-audit)))
 	}

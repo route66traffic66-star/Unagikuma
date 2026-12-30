@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -212,11 +213,20 @@ func (s *Store) chainAudit() error {
 	return tx.Commit()
 }
 
-// pruneAudit removes entries older than cut, leaving the hash of the last
-// removed one as the anchor the chain now starts from. Caller holds wmu.
-func (s *Store) pruneAudit(cut int64) error {
+// pruneAudit removes entries older than cut (now is the time that was
+// counted back from), leaving the hash of the last removed one as the anchor
+// the chain now starts from. The chain only loses its beginning, so an
+// expired date behind an entry that must stay is left until that one goes
+// too: a machine whose clock was years behind for a moment (a board without
+// a clock battery starts in 2000 or 1970) dates an entry so, and it says
+// nothing about the ones before it. An entry dated further ahead than
+// entries are kept comes from a clock that was ahead, and does not hold up
+// the rest. Caller holds wmu.
+func (s *Store) pruneAudit(cut, now int64) error {
+	var id int64
 	var last string
-	err := s.core.QueryRow(`SELECT hash FROM audit WHERE at<? ORDER BY id DESC LIMIT 1`, cut).Scan(&last)
+	err := s.core.QueryRow(`SELECT id,hash FROM audit WHERE at<?1 AND id<coalesce((SELECT min(id) FROM audit WHERE at>=?1 AND at<=?2),?3)
+		ORDER BY id DESC LIMIT 1`, cut, now+(now-cut), int64(math.MaxInt64)).Scan(&id, &last)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -231,7 +241,7 @@ func (s *Store) pruneAudit(cut int64) error {
 	if _, err := tx.Exec(`INSERT INTO settings(key,value) VALUES('audit_anchor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, last); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM audit WHERE id <= (SELECT id FROM audit WHERE hash=?)`, last); err != nil {
+	if _, err := tx.Exec(`DELETE FROM audit WHERE id<=?`, id); err != nil {
 		return err
 	}
 	return tx.Commit()
