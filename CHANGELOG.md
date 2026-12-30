@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.10.9 — 2026-12-30
 
 **Changed**
 - On a phone the menu and the addresses are as before v3.10.2: the menu has monitors, alerts and notifications, and settings, and an address it does not have, such as the link of an alert about several machines, opens the monitor list, where what fails comes first. The entry for the problems is gone from it.
