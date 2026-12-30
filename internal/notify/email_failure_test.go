@@ -121,6 +121,9 @@ func TestEmailFailuresAreUnderstood(t *testing.T) {
 		{"message deferred at the end", map[string]string{"END": "451 4.7.1 greylisted"}, false, false},
 		{"drops at the end", map[string]string{"END": "drop"}, false, false},
 		{"silent at the end", map[string]string{"END": "hang"}, false, false},
+		{"drops once it has the message", map[string]string{"QUIT": "drop"}, true, false},
+		{"busy once it has the message", map[string]string{"QUIT": "421 4.7.0 too many connections"}, true, false},
+		{"silent once it has the message", map[string]string{"QUIT": "hang"}, true, false},
 	} {
 		start := time.Now()
 		a := sendMail(t, scriptSMTP(t, c.replies), 800*time.Millisecond)
@@ -130,6 +133,17 @@ func TestEmailFailuresAreUnderstood(t *testing.T) {
 		if a.OK != c.ok || (!c.ok && (a.Permanent != c.perm || a.Error == "")) {
 			t.Errorf("%s: ok=%v permanent=%v error=%q; want ok=%v permanent=%v", c.name, a.OK, a.Permanent, a.Error, c.ok, c.perm)
 		}
+	}
+}
+
+// A server that never says goodbye does not hold up the alert's delivery.
+func TestEmailDoesNotWaitForTheGoodbye(t *testing.T) {
+	start := time.Now()
+	if a := sendMail(t, scriptSMTP(t, map[string]string{"QUIT": "hang"}), 20*time.Second); !a.OK {
+		t.Errorf("not delivered: %s", a.Error)
+	}
+	if d := time.Since(start); d > goodbye+3*time.Second {
+		t.Errorf("it took %s", d)
 	}
 }
 

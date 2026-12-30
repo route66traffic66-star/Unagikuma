@@ -81,8 +81,16 @@ func sendEmail(ctx context.Context, o map[string]string, m *Message) ([]Bounce, 
 	if err := w.Close(); err != nil {
 		return bounces, smtpFailure("message rejected", err)
 	}
-	return bounces, c.Quit()
+	// The server has the message: how it says goodbye, if it does, changes
+	// nothing, and sending again would deliver it twice.
+	bye := time.AfterFunc(goodbye, closeAll)
+	defer bye.Stop()
+	_ = c.Quit()
+	return bounces, nil
 }
+
+// goodbye is how long the end of the dialogue with a mail server may take.
+const goodbye = 2 * time.Second
 
 // smtpConnect opens the connection to the server and gets as far as being
 // signed in: greeting, STARTTLS where asked, the login. closeAll ends it.
