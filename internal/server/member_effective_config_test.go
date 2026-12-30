@@ -71,7 +71,8 @@ win1    IN MAINT - select=* at="2026-12-29 02:00" duration=2h
 
 	waitUntil(t, func() bool {
 		cfg := member.app.EffectiveConfig()
-		return cfg != nil && cfg.FindMonitor("web1") != nil && cfg.FindMonitor("mdb1") != nil
+		// The engine takes the configuration a moment after the app has it.
+		return cfg != nil && cfg.FindMonitor("web1") != nil && cfg.FindMonitor("mdb1") != nil && len(member.app.Engine().Maintenance()) == 1
 	})
 
 	// 1. Secret referenced by a replicated shared monitor cannot be deleted on a member.
