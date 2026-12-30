@@ -916,7 +916,7 @@ func (s *Server) secretUsers(name string) []string {
 			}
 		}
 	}
-	scan("monitors.conf", s.app.Config().Text)
+	scan("monitors.conf", s.app.EffectiveConfigState().Text)
 	scan("local.monitors.conf", s.app.SiteLocal())
 	return out
 }
@@ -968,7 +968,13 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) (any, error) {
 // periods and status pages, and nothing else. No accounts, no secret values
 // (the file only names them), no history; another Unagikuma imports it.
 func (s *Server) configExport(w http.ResponseWriter, r *http.Request) (any, error) {
-	body := s.app.Config().File.Bytes()
+	eff := s.app.EffectiveConfigState()
+	var body []byte
+	if eff.File != nil {
+		body = eff.File.Bytes()
+	} else {
+		body = []byte(eff.Text)
+	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="monitors-%s.conf"`, s.now().Format("20060102-150405")))
 	_, err := w.Write(body)

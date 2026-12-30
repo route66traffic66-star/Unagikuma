@@ -36,6 +36,7 @@ func timeOrNull(t time.Time) *time.Time {
 }
 
 func (s *Server) maintList(w http.ResponseWriter, r *http.Request) (any, error) {
+	eff := s.app.EffectiveConfigState()
 	cfg := s.app.EffectiveConfig()
 	byName := map[string]*config.Maint{}
 	for _, mt := range cfg.Maints {
@@ -50,7 +51,7 @@ func (s *Server) maintList(w http.ResponseWriter, r *http.Request) (any, error) 
 		if mt := byName[v.Name]; mt != nil {
 			j.Select, j.Notify, j.Line = mt.Select.String(), mt.Notify, mt.Pos.Line
 			j.Duration = mt.Schedule.Duration.String()
-			j.Schedule = scheduleText(s.app.Config().File, mt.Name)
+			j.Schedule = scheduleText(eff.File, mt.Name)
 			j.ETag = s.recordETags()[mt.Name]
 		}
 		out = append(out, j)
@@ -60,6 +61,9 @@ func (s *Server) maintList(w http.ResponseWriter, r *http.Request) (any, error) 
 
 // scheduleText shows a window's timing options as written in the file.
 func scheduleText(f *config.File, name string) string {
+	if f == nil {
+		return ""
+	}
 	r, ok := f.Record(name)
 	if !ok {
 		return ""

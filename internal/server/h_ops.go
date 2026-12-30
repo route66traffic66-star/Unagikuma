@@ -311,7 +311,6 @@ func (s *Server) machinesOf(r *http.Request, rows []store.IncidentRow) []machine
 		}
 	}
 	out := []machineView{}
-	cfg := s.app.Config().Config
 	for _, m := range s.app.Engine().MachinesOf(names) {
 		// Not the key itself: it holds the name.
 		sum := sha256.Sum256([]byte(m.Key))
@@ -322,8 +321,10 @@ func (s *Server) machinesOf(r *http.Request, rows []store.IncidentRow) []machine
 				continue
 			}
 			v.Monitors = append(v.Monitors, n)
-			if c := cfg.FindMonitor(n); c != nil && own == "" {
-				own = c.HostKey()
+			if own == "" {
+				if c := s.findMonitor(n); c != nil {
+					own = c.HostKey()
+				}
 			}
 		}
 		if len(v.Monitors) < len(m.Monitors) {

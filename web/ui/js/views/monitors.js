@@ -298,15 +298,18 @@ export function Monitors({ query, phone }) {
           </tr>`), [visible, beats.data, sel, sites]);
   return html`<div class="page list">
     <div class="row mon-head" style=${{ flexWrap: 'wrap', alignItems: 'center' }}>
-      <${MonitorTabs} tab="list" />
-      <div class="spacer"></div>
-      ${view === 'list' && list.data && list.data.items.some(hasSites) && html`<${Toggle} on=${sites} onChange=${showSites} title=${t('ui.mon.sites_hint')}>${t('ui.mon.votes')}<//>`}
-      <${Seg} value=${view} onChange=${changeView} options=${[['list', t('ui.mon.view_list'), tip('ui.mon.view_list')], ['hive', t('ui.mon.view_hive'), tip('ui.mon.view_hive')]]} />
+      <div class="mon-head-scroll">
+        <${MonitorTabs} tab="list" />
+        <div class="spacer"></div>
+        ${view === 'list' && list.data && list.data.items.some(hasSites) && html`<${Toggle} on=${sites} onChange=${showSites} title=${t('ui.mon.sites_hint')}>${t('ui.mon.votes')}<//>`}
+        <${Seg} value=${view} onChange=${changeView} options=${[['list', t('ui.mon.view_list'), tip('ui.mon.view_list')], ['hive', t('ui.mon.view_hive'), tip('ui.mon.view_hive')]]} />
+        ${me.member
+          ? html`<button class="btn mon-add" disabled title=${t('ui.member.shared_on_master', { name: me.masterName })}>${t('ui.mon.add')}</button>`
+          : html`<a class="btn mon-add" href="#/monitors/new" title=${tip('ui.mon.add')}>${t('ui.mon.add')}</a>`}
+      </div>
       ${me.member
-        ? html`<button class="btn primary" disabled title=${t('ui.member.shared_on_master', { name: me.masterName })}>${t('ui.mon.quick_add')}</button>
-          <button class="btn" disabled title=${t('ui.member.shared_on_master', { name: me.masterName })}>${t('ui.mon.add')}</button>`
-        : html`<button class="btn primary" title=${tip('ui.mon.quick_add')} onClick=${() => setQuick(true)}><${Glyph} name="plus" />${t('ui.mon.quick_add')}</button>
-          <a class="btn" href="#/monitors/new" title=${tip('ui.mon.add')}>${t('ui.mon.add')}</a>`}
+        ? html`<button class="btn primary" disabled title=${t('ui.member.shared_on_master', { name: me.masterName })}>${t('ui.mon.quick_add')}</button>`
+        : html`<button class="btn primary" title=${tip('ui.mon.quick_add')} onClick=${() => setQuick(true)}><${Glyph} name="plus" />${t('ui.mon.quick_add')}</button>`}
       ${editing && html`<${Modal} title=${tn('ui.mon.edit_title', picked.length)} onClose=${() => setEditing(null)}>
       <form class="form" onSubmit=${change}>
         <p class="muted small">${t('ui.mon.edit_hint')}</p>

@@ -148,7 +148,7 @@ func (s *Server) expiry(w http.ResponseWriter, r *http.Request) (any, error) {
 // weeklyReport previews the weekly report as it would
 // be sent now.
 func (s *Server) weeklyReport(w http.ResponseWriter, r *http.Request) (any, error) {
-	ts := s.app.Config().Config.Tunables
+	ts := s.app.EffectiveConfig().Tunables
 	out := map[string]any{"enabled": ts.Bool("notify.weekly-report"), "at": ts.Raw("notify.weekly-report-at"), "title": "", "body": ""}
 	if rs := s.app.WeeklyReports(s.now()); len(rs) > 0 {
 		out["title"], out["body"] = rs[0].Title, rs[0].Body

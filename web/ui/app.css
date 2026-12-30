@@ -2157,12 +2157,17 @@ a.kpi-c:hover { text-decoration: none; border-color: var(--border-strong); }
   .shell .top { flex-wrap: nowrap; }
   .shell .top .search { order: 0; flex: 1 1 auto; width: auto; min-width: 0; }
 }
+.page.list > .mon-head > .mon-head-scroll { display: contents; }
+.page.list > .mon-head .mon-add { order: 1; }
 @media (max-width: 640px) {
-  .page.list > .mon-head, .page.list > .filters, .page.list > .filters > .chips { flex-direction: row; flex-wrap: nowrap !important; }
-  .page.list > .mon-head, .page.list > .filters { overflow-x: auto; scrollbar-width: none; gap: var(--sp-2); }
-  .page.list > .mon-head > :not(.modal-bg), .page.list > .filters > *, .page.list > .filters .chip { flex: none; white-space: nowrap; }
-  .page.list > .mon-head > .spacer { display: none; }
+  .page.list > .mon-head, .page.list > .mon-head > .mon-head-scroll, .page.list > .filters, .page.list > .filters > .chips { flex-direction: row; flex-wrap: nowrap !important; }
+  .page.list > .mon-head { overflow: visible; gap: var(--sp-2); }
+  .page.list > .mon-head > .mon-head-scroll { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; gap: var(--sp-2); padding-inline-end: 12px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+  [dir="rtl"] .page.list > .mon-head > .mon-head-scroll { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 14px), transparent); }
+  .page.list > .filters { overflow-x: auto; scrollbar-width: none; gap: var(--sp-2); }
+  .page.list > .mon-head > .mon-head-scroll > *, .page.list > .mon-head > :not(.modal-bg):not(.mon-head-scroll), .page.list > .filters > *, .page.list > .filters .chip { flex: none; white-space: nowrap; }
+  .page.list > .mon-head .spacer { display: none; }
   .page.list > .mon-head .tabs { border-bottom: 0; }
-  .page.list > .mon-head > .btn.primary { order: 1; position: sticky; inset-inline-end: 0; z-index: 1; }
+  .page.list > .mon-head .mon-add { order: 0; }
   .page.list > .filters select { min-width: 0; }
 }
