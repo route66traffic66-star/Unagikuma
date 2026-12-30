@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"slices"
 	"strings"
 	"time"
 )
@@ -92,14 +93,32 @@ func (c *snmpClient) Close() { c.u.Close() }
 // masked is what evidence shows of a message: no community string.
 func (c *snmpClient) masked(b []byte) []byte { return maskCommunity(b, c.community) }
 
-// get reads the given OIDs in one request.
+// get reads the given OIDs in one request. A version 1 agent that lacks one
+// of them refuses the whole request and names it: it is asked again without
+// that one, which is then missing as it is in version 2c.
 func (c *snmpClient) get(ctx context.Context, oids ...string) ([]snmpVarbind, error) {
-	return c.request(ctx, snmpGet, oids)
+	var missing []snmpVarbind
+	for {
+		vbs, err := c.request(ctx, snmpGet, oids)
+		var st snmpStatus
+		if c.version != 0 || !errors.As(err, &st) || st.code != snmpNoSuchName || st.index < 1 || st.index > int64(len(oids)) {
+			return append(vbs, missing...), err
+		}
+		i := int(st.index) - 1
+		missing = append(missing, snmpVarbind{OID: oids[i], Value: berElem{tag: snmpNoSuchObject}})
+		if oids = slices.Delete(slices.Clone(oids), i, i+1); len(oids) == 0 {
+			return missing, nil
+		}
+	}
 }
 
 // next returns the OID following oid and its value (one GETNEXT).
 func (c *snmpClient) next(ctx context.Context, oid string) (snmpVarbind, error) {
 	vbs, err := c.request(ctx, snmpGetNext, []string{oid})
+	var st snmpStatus
+	if c.version == 0 && errors.As(err, &st) && st.code == snmpNoSuchName {
+		return snmpVarbind{OID: oid, Value: berElem{tag: snmpEndOfMib}}, nil // how version 1 says that nothing follows
+	}
 	if err != nil {
 		return snmpVarbind{}, err
 	}
@@ -160,7 +179,7 @@ func readPDU(p berElem, reqID int64) ([]snmpVarbind, error) {
 		return nil, errNotOurs
 	}
 	if st := berInt64(f[1].body); st != 0 {
-		return nil, fmt.Errorf("agent answered with error-status %d (%s)", st, snmpErrors[st])
+		return nil, snmpStatus{st, berInt64(f[2].body)}
 	}
 	vbs, err := berChildren(f[3].body, maxVarbinds)
 	if err != nil {
@@ -176,6 +195,20 @@ func readPDU(p berElem, reqID int64) ([]snmpVarbind, error) {
 	}
 	return out, nil
 }
+
+// snmpStatus is an agent's refusal of a request: why, and because of which
+// of the values asked for (from 1; 0 when it does not say).
+type snmpStatus struct{ code, index int64 }
+
+func (s snmpStatus) Error() string {
+	return fmt.Sprintf("agent answered with error-status %d (%s)", s.code, snmpErrors[s.code])
+}
+
+const (
+	snmpNoSuchName   = 2    // error-status
+	snmpNoSuchObject = 0x80 // values of version 2c
+	snmpEndOfMib     = 0x82
+)
 
 var snmpErrors = map[int64]string{1: "tooBig", 2: "noSuchName", 3: "badValue", 4: "readOnly", 5: "genErr", 6: "noAccess", 16: "authorizationError"}
 

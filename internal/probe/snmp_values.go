@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/githubflyideas/unagikuma/internal/valuerule"
+	"slices"
 )
 
 // SNMP checks that read numbers: one OID (any version, v3 included), a
@@ -381,6 +382,9 @@ func snmpPort(ctx context.Context, c *snmpClient, p udpPlan, o opts) Result {
 			oidIfOper + "." + idx, oidIfAdmin + "." + idx, oidIfInOctets + "." + idx, oidIfOutOctets + "." + idx, oidIfSpeed + "." + idx}
 		if fixed != "" {
 			oids = append(oids, oidIfAlias+"."+idx)
+		}
+		if c.version == 0 { // it knows no 64-bit counter
+			oids = slices.DeleteFunc(oids, func(o string) bool { return o == oidIfHCIn+"."+idx || o == oidIfHCOut+"."+idx })
 		}
 		vbs, err := c.get(ctx, oids...)
 		if err != nil {
