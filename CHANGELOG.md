@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.10.13 — 2026-12-31
 
 **Fixed**
 - Creating a monitor, a node or a maintenance window no longer replaces a record that already has that name: the name is refused (409), including when two creates of the same name arrive together.
