@@ -39,6 +39,8 @@ The name combines u (uptime), nagi (Nagios), and kuma (Uptime Kuma). It is for p
 - **Easy to back up.** Download the configuration alone or everything in one encrypted archive, and restore it from the same page.
 - **Free, supported by sponsorship.** Monitoring and alerting work unregistered: 5 administrator accounts, 500 monitors on a single installation (in a cluster 500 shared plus 50 in each site's own configuration) and 3 nodes in a cluster (the master included). Ask the author for a registration code to unlock more monitors, accounts and nodes, account roles, the audit log, automatic ACME certificates, your own name, logo and status page footer, and keeping the four colour themes and extra styles. A licence lifts the limits it states and never gives fewer.
 - **Themes and styles.** Seven colour themes, each light and dark: Obsidian, Engineering Blue and Classic Indigo are free (with the default Matcha palette and Country); the other four and the two other styles can be tried in this browser tab only (nothing is saved) and are kept once registered. The administrator picks the installation's defaults and each account may use its own. Status colours mean the same in each.
+
+![The seven colour themes: Obsidian, Engineering Blue, Classic Indigo, Ocean Teal, Sandstone, Sakura and Solar Paper](docs/images/themes.png)
 - **Speaks your language.** The interface comes in 16 languages.
 
 ## Quick start

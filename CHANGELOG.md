@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.10.14 — 2026-12-31
+
+**Changed**
+- The Opsgenie shutdown date is 15 December 2027, as Atlassian now publishes; use a Jira Service Management channel (`preset=jsm`) instead.
+- PushPlus refusing an account that has not completed real-name verification is reported as a security refusal, not a plain failure.
+- The manual notes that ServerChan³ keys stop working in the first quarter of 2027 and that PushPlus needs real-name verification. Pushover, PagerDuty, ServerChan and PushPlus were checked against their current API documentation; their requests already match.
+- The README shows the seven colour themes.
+
 ## v3.10.13 — 2026-12-31
 
 **Fixed**

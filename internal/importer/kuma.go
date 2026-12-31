@@ -1219,7 +1219,7 @@ var kumaChannelKinds = map[string]string{"telegram": "telegram", "slack": "slack
 // kumaRetired are the types of services that have ended or have a
 // published last day: they are not imported, with what to do instead.
 var kumaRetired = map[string][2]string{
-	"Opsgenie": {"Opsgenie is not supported: Atlassian shuts it down on 5 April 2027.",
+	"Opsgenie": {"Opsgenie is not supported: Atlassian shuts it down on 15 December 2027.",
 		"Add a Jira Service Management channel under Alerts & notifications › Channels, then add it to the monitor's policy."},
 	"lunasea": {"LunaSea is not supported: its notification service was shut down on 30 April 2025.",
 		"Add another push channel, such as ntfy, Bark or Pushover, under Alerts & notifications › Channels, then add it to the monitor's policy."},

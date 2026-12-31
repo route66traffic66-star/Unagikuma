@@ -415,7 +415,9 @@ default   IN POLICY chain=ops-all,night-sms mode=all
 
 Five services report success for a key or address that does not exist, so a test cannot detect a wrong one; confirm that the message arrived: ntfy, PagerDuty, Datadog, AlertNow and Zapier.
 
-**Services that have ended.** Opsgenie (Atlassian shuts it down on 5 April 2027; use `jsm`) and LunaSea (its notification service closed on 30 April 2025) are no longer supported, nor are MessageBird, Pushbullet and Keep, whose services are being wound down or no longer answer, and PushDeer, which its author no longer maintains (use `serverchan`). A file that still names one loads with the warning `retired_channel`; that channel sends nothing, every other channel and monitor keeps working.
+**Services that have ended.** Opsgenie (Atlassian shuts it down on 15 December 2027; use `jsm`) and LunaSea (its notification service closed on 30 April 2025) are no longer supported, nor are MessageBird, Pushbullet and Keep, whose services are being wound down or no longer answer, and PushDeer, which its author no longer maintains (use `serverchan`). A file that still names one loads with the warning `retired_channel`; that channel sends nothing, every other channel and monitor keeps working.
+
+ServerChan³ keys (`sctp…`) stop working when that service shuts down in the first quarter of 2027; a Turbo (`SCT…`) or Max (`scx-…`) key keeps working. PushPlus sends only for accounts that have completed its real-name verification.
 
 ### What is sent, and changing it
 
