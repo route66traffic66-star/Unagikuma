@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- Creating a monitor, a node or a maintenance window no longer replaces a record that already has that name: the name is refused (409), including when two creates of the same name arrive together.
+- Cluster membership, port, site-local and promotion files are replaced in one step, so a crash part-way leaves the previous copy. The previous-master and term files are written readable only by the service.
+- A notification record that could not be saved is written to the log instead of being dropped silently.
+- An announcement or a diverged-configuration id that is not a positive number is answered with 400.
+- Markdown inside the inline code of an announcement is shown as written, and is not turned into bold, italic or a link.
+- A request body over the size limit tells the server to close the connection.
+
 ## v3.10.12 — 2026-12-30
 
 **Fixed**

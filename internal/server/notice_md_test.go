@@ -39,6 +39,9 @@ func TestNoticeMarkdown(t *testing.T) {
 	if s := strings.ToLower(got[4]); strings.Contains(s, `href="javascript`) || strings.Contains(s, `"onmouseover`) {
 		t.Errorf("not escaped: %s", got[4])
 	}
+	if !strings.Contains(got[6], `<code>code with **stars**</code>`) {
+		t.Errorf("inline code was re-parsed: %s", got[6])
+	}
 
 	node, err := exec.LookPath("node")
 	if err != nil {

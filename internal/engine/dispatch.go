@@ -284,9 +284,17 @@ func (e *Engine) onAttempt(a attemptResult) {
 	if len(a.more) == 0 {
 		in.Attempts = append(in.Attempts, a.att)
 	}
-	_ = e.deps.Sink.SaveIntent(in)
+	e.saveIntent(in)
 	if st := in.Delivery.Status(); st == DeliveryDone || st == DeliveryFailed {
 		e.finishIntent(in, now)
+	}
+}
+
+// saveIntent persists an intent and logs any storage failure rather than
+// dropping it silently.
+func (e *Engine) saveIntent(in *Intent) {
+	if err := e.deps.Sink.SaveIntent(in); err != nil && e.deps.Log != nil {
+		e.deps.Log.Error("could not save notification intent", "id", in.ID, "err", err)
 	}
 }
 
@@ -306,7 +314,7 @@ func (e *Engine) finishIntent(in *Intent, now time.Time) {
 	if ok {
 		in.State = IntentDone
 	}
-	_ = e.deps.Sink.SaveIntent(in)
+	e.saveIntent(in)
 	step := map[bool]string{true: LedSent, false: LedFailed}[ok]
 	e.decideIntent(in, step, "")
 	e.deps.Sink.Delivery(DeliveryRecord{
@@ -410,7 +418,7 @@ func (e *Engine) sendLater(in *Intent, now time.Time) {
 		e.toldLate(&in.Message)
 	}
 	e.intents[in.ID] = in
-	_ = e.deps.Sink.SaveIntent(in)
+	e.saveIntent(in)
 	e.decideIntent(in, LedQueued, "no channel took it: sent again later")
 }
 
@@ -634,11 +642,11 @@ func (e *Engine) coalesce(now time.Time) {
 			if k.rest {
 				in.Delivery.spare("merged into a summary")
 				in.UpdatedAt = now
-				_ = e.deps.Sink.SaveIntent(in)
+				e.saveIntent(in)
 				continue // it is done with the channels that took it
 			}
 			in.State, in.UpdatedAt = IntentMerged, now
-			_ = e.deps.Sink.SaveIntent(in)
+			e.saveIntent(in)
 			delete(e.intents, in.ID)
 			e.decideIntent(in, LedMerged, "storm control: merged into a summary")
 		}

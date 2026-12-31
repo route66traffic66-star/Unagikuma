@@ -172,7 +172,7 @@ func (e *Engine) backstop(in *Intent, now time.Time) bool {
 	}
 	b.ins = append(b.ins, in)
 	in.State, in.UpdatedAt = IntentMerged, now
-	_ = e.deps.Sink.SaveIntent(in)
+	e.saveIntent(in)
 	delete(e.intents, in.ID)
 	e.decideIntent(in, LedBackstop, "more than notify.backstop-max alerts to "+full+" this window: held for the summary")
 	return true

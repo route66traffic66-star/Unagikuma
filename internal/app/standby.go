@@ -451,7 +451,7 @@ func (a *App) PromoteForce(ctx context.Context, term uint64, author string, forc
 
 func writePromote(dir string, term uint64, now time.Time) error {
 	b, _ := json.Marshal(promoteRequest{Term: term, At: now})
-	return os.WriteFile(filepath.Join(dir, promoteFile), b, 0o600)
+	return writeFileAtomic(filepath.Join(dir, promoteFile), b, 0o600)
 }
 
 // PromoteOffline prepares a stopped standby to start as master (the
@@ -629,7 +629,7 @@ func (t *takeover) apply(dir, configPath string) error {
 	}
 	markPromotedClean(dir)
 	pb, _ := json.Marshal(promoted{Self: t.self, OldMaster: t.oldMaster, Term: t.req.Term, PrevTerm: t.meta.Term, Base: t.base, OwnMerged: true, Marks: map[string]int64{}})
-	if err := os.WriteFile(filepath.Join(dir, promotedFile), pb, 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(dir, promotedFile), pb, 0o600); err != nil {
 		return err
 	}
 	for _, name := range []string{agentFile, agentTokenFile, supersededFile, promoteFile, pendingRejoinFile} {
@@ -637,9 +637,11 @@ func (t *takeover) apply(dir, configPath string) error {
 	}
 	if len(t.prev) > 0 {
 		b, _ := json.Marshal(t.prev)
-		_ = os.WriteFile(filepath.Join(dir, previousFile), b, 0o644)
+		if err := writeFileAtomic(filepath.Join(dir, previousFile), b, 0o600); err != nil {
+			return err
+		}
 	}
-	return os.WriteFile(filepath.Join(dir, termFile), []byte(strconv.FormatUint(t.req.Term, 10)+"\n"), 0o644)
+	return writeFileAtomic(filepath.Join(dir, termFile), []byte(strconv.FormatUint(t.req.Term, 10)+"\n"), 0o600)
 }
 
 // markPromotedClean records that a promote restart is a clean handover, not
@@ -715,7 +717,7 @@ func adoptPromotedConfig(configPath, self string, opt config.Options) (string, e
 	if err := f.SetSerial(next); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(configPath, f.Bytes(), 0o600); err != nil {
+	if err := writeFileAtomic(configPath, f.Bytes(), 0o600); err != nil {
 		return "", err
 	}
 	return old, nil

@@ -150,10 +150,7 @@ func (a *App) setSiteLocal(text, author string, renames map[string]string) (stri
 		if d := a.siteLocalCapDiag(next); d != nil {
 			return text, []config.Diagnostic{*d}, errors.New(d.Msg)
 		}
-		if err := os.WriteFile(a.siteLocalPath()+".tmp", []byte(text), 0o600); err != nil {
-			return text, nil, err
-		}
-		if err := os.Rename(a.siteLocalPath()+".tmp", a.siteLocalPath()); err != nil {
+		if err := writeFileAtomic(a.siteLocalPath(), []byte(text), 0o600); err != nil {
 			return text, nil, err
 		}
 		// Checked above: it is what runs from now on.
@@ -264,8 +261,8 @@ func (a *App) onSiteLocalReport(node string, _ int, _ string, text *string) {
 		return
 	}
 	path := filepath.Join(dir, safeFileName(node)+"."+SiteLocalFile)
-	if err := os.WriteFile(path+".tmp", []byte(*text), 0o600); err == nil {
-		_ = os.Rename(path+".tmp", path)
+	if err := writeFileAtomic(path, []byte(*text), 0o600); err != nil && a.log != nil {
+		a.log.Warn("could not keep site-local copy", "node", node, "err", err)
 	}
 }
 

@@ -335,6 +335,18 @@ func (f *File) countRecords(name string) int {
 // must never replace a monitor (or the other way round) of the same name.
 var ErrNameTaken = errors.New("the name is already used by another kind of record")
 
+// ErrAlreadyExists means a record with this name already exists in the file.
+var ErrAlreadyExists = errors.New("already exists")
+
+// InsertRecord adds a new record and fails with ErrAlreadyExists when any
+// record of the same name is already present.
+func (f *File) InsertRecord(r RecordSpec) error {
+	if f.countRecords(r.Name) > 0 {
+		return fmt.Errorf("%s %w", r.Name, ErrAlreadyExists)
+	}
+	return f.UpsertRecord(r)
+}
+
 // UpsertRecord replaces a record in place (keeping its trailing comment
 // when the new one has none), or appends it after the last record of the
 // same type, or at the end of the file.

@@ -160,8 +160,15 @@ func jsonBodyOnly(r *http.Request) error {
 
 // decodeJSON reads a JSON body of at most maxBytes into v, rejecting
 // unknown fields and trailing data so typos do not silently do nothing.
+type rwCtxKey struct{}
+
+func responseWriterOf(r *http.Request) http.ResponseWriter {
+	w, _ := r.Context().Value(rwCtxKey{}).(http.ResponseWriter)
+	return w
+}
+
 func decodeJSON(r *http.Request, maxBytes int64, v any) error {
-	body := http.MaxBytesReader(nil, r.Body, maxBytes)
+	body := http.MaxBytesReader(responseWriterOf(r), r.Body, maxBytes)
 	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {

@@ -145,7 +145,10 @@ func (s *Server) announcementCreate(w http.ResponseWriter, r *http.Request) (any
 }
 
 func (s *Server) announcementUpdate(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "invalid id")
+	}
 	prev, err := s.app.Store().Announcement(id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, notFound("announcement")
@@ -172,7 +175,10 @@ func (s *Server) announcementUpdate(w http.ResponseWriter, r *http.Request) (any
 }
 
 func (s *Server) announcementDelete(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "invalid id")
+	}
 	a, err := s.app.Store().Announcement(id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, notFound("announcement")

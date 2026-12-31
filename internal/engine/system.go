@@ -388,7 +388,7 @@ func (e *Engine) dropQueued(hidden []string, from, recheck, now time.Time) int {
 			continue
 		}
 		in.State, in.UpdatedAt = IntentDropped, now
-		_ = e.deps.Sink.SaveIntent(in)
+		e.saveIntent(in)
 		delete(e.intents, id)
 		e.decideIntent(in, LedDropped, "queued during a local outage: replaced by its summary")
 		n++

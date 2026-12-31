@@ -911,7 +911,7 @@ func (s *Server) configError(err error) error {
 		return &APIError{Status: http.StatusPreconditionFailed, Code: CodeChanged, Message: err.Error(), Extra: map[string]any{"etag": s.app.Config().ETag()}}
 	case errors.Is(err, app.ErrSuperseded), errors.Is(err, app.ErrMember):
 		return &APIError{Status: http.StatusConflict, Code: CodeConflict, Message: err.Error()}
-	case errors.Is(err, config.ErrNameTaken):
+	case errors.Is(err, config.ErrNameTaken), errors.Is(err, config.ErrAlreadyExists):
 		return &APIError{Status: http.StatusConflict, Code: CodeConflict, Message: err.Error()}
 	case errors.Is(err, app.ErrHandEdited):
 		return &APIError{Status: http.StatusConflict, Code: CodeConfigNotApplied, Message: err.Error()}
@@ -988,7 +988,7 @@ func (s *Server) monitorCreate(w http.ResponseWriter, r *http.Request) (any, err
 	}
 	var st app.ConfigState
 	err := s.saveWithSecrets(r, req, spec, "", func(spec config.RecordSpec) (err error) {
-		st, err = s.editConfig(r, req.Message, s.guardSave(authOf(r), func(f *config.File) error { return f.UpsertRecord(spec) }))
+		st, err = s.editConfig(r, req.Message, s.guardSave(authOf(r), func(f *config.File) error { return f.InsertRecord(spec) }))
 		return err
 	})
 	if err != nil {

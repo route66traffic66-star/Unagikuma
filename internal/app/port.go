@@ -90,11 +90,11 @@ func (a *App) SetPort(p int) error {
 	if pi.Home != 0 {
 		back = pi.Home
 	}
-	if err := os.WriteFile(a.dataPath(PortPrevFile), []byte(strconv.Itoa(back)+"\n"), 0o600); err != nil {
+	if err := writeFileAtomic(a.dataPath(PortPrevFile), []byte(strconv.Itoa(back)+"\n"), 0o600); err != nil {
 		return err
 	}
 	_ = os.Remove(a.dataPath(PortMissFile))
-	return os.WriteFile(a.dataPath(PortFile), []byte(strconv.Itoa(p)+"\n"), 0o600)
+	return writeFileAtomic(a.dataPath(PortFile), []byte(strconv.Itoa(p)+"\n"), 0o600)
 }
 
 // PortHome is the port this installation belongs on while another program

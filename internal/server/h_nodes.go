@@ -201,7 +201,7 @@ func (s *Server) nodeAdd(w http.ResponseWriter, r *http.Request) (any, error) {
 	if msg == "" {
 		msg = "add node " + req.Name
 	}
-	st, err := s.editConfig(r, msg, func(f *config.File) error { return f.UpsertRecord(spec) })
+	st, err := s.editConfig(r, msg, func(f *config.File) error { return f.InsertRecord(spec) })
 	if err != nil {
 		return nil, s.configError(err)
 	}

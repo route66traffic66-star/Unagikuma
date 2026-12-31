@@ -327,7 +327,7 @@ func (e *Engine) enqueue(in *Intent) bool {
 	}
 	if len(in.Delivery.Steps) == 0 {
 		in.State = IntentFailed
-		_ = e.deps.Sink.SaveIntent(in)
+		e.saveIntent(in)
 		e.event(Event{Type: EventNotify, Severity: "warning", Monitor: in.Message.Monitor, Message: "not notified: policy " + pol.Name + " has no channels", Data: map[string]any{"msg": "no_channels", "policy": pol.Name}})
 		e.decideIntent(in, LedFailed, "policy "+pol.Name+" has no channels")
 		return false

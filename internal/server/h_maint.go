@@ -133,7 +133,12 @@ func (s *Server) maintSave(w http.ResponseWriter, r *http.Request) (any, error) 
 	if msg == "" {
 		msg = "maintenance " + req.Name
 	}
-	st, err := s.editConfig(r, msg, s.ifMatch(r, spec.Name, func(f *config.File) error { return f.UpsertRecord(spec) }))
+	st, err := s.editConfig(r, msg, s.ifMatch(r, spec.Name, func(f *config.File) error {
+		if !existing {
+			return f.InsertRecord(spec)
+		}
+		return f.UpsertRecord(spec)
+	}))
 	if err != nil {
 		return nil, s.configError(err)
 	}

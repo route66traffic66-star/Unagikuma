@@ -85,6 +85,9 @@ func (s *Server) diverged(w http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func (s *Server) divergedDismiss(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return nil, Errorf(http.StatusBadRequest, CodeInvalid, "invalid id")
+	}
 	return map[string]any{"ok": true}, s.app.Store().DismissDiverged(id)
 }

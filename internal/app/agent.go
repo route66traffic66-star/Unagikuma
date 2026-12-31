@@ -242,10 +242,10 @@ func (a *App) JoinCluster(ctx context.Context, o JoinOptions) (cluster.JoinRespo
 func (a *App) writeMembership(m *Membership, token string) error {
 	b, _ := json.MarshalIndent(m, "", "  ")
 	dir := a.opts.DataDir
-	if err := os.WriteFile(filepath.Join(dir, agentTokenFile), []byte(token+"\n"), 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(dir, agentTokenFile), []byte(token+"\n"), 0o600); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, agentFile), b, 0o600)
+	return writeFileAtomic(filepath.Join(dir, agentFile), b, 0o600)
 }
 
 // LeaveCluster stops the agent and forgets the cluster: what this server

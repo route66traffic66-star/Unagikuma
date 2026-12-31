@@ -196,10 +196,19 @@ var (
 // else in it is escaped.
 func noticeHTML(src string) string {
 	inline := func(s string) string {
-		s = mdCodeRe.ReplaceAllString(mdEscape.Replace(s), "<code>$1</code>")
+		var codes []string
+		s = mdCodeRe.ReplaceAllStringFunc(mdEscape.Replace(s), func(m string) string {
+			i := len(codes)
+			codes = append(codes, "<code>"+m[1:len(m)-1]+"</code>")
+			return "\x00C" + strconv.Itoa(i) + "\x00"
+		})
 		s = mdStrongRe.ReplaceAllString(s, "<strong>$1</strong>")
 		s = mdEmRe.ReplaceAllString(s, "<em>$1</em>")
-		return mdLinkRe.ReplaceAllString(s, `<a href="$2" target="_blank" rel="noopener">$1</a>`)
+		s = mdLinkRe.ReplaceAllString(s, `<a href="$2" target="_blank" rel="noopener">$1</a>`)
+		for i, c := range codes {
+			s = strings.ReplaceAll(s, "\x00C"+strconv.Itoa(i)+"\x00", c)
+		}
+		return s
 	}
 	var out, list strings.Builder
 	flush := func() {

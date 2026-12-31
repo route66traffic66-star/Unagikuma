@@ -102,7 +102,7 @@ func (e *Engine) waitForPeriod(in *Intent, now time.Time) bool {
 		if in.Kind == string(NoticeRecovery) {
 			e.toldLate(&in.Message)
 		}
-		_ = e.deps.Sink.SaveIntent(in)
+		e.saveIntent(in)
 	} else {
 		for _, id := range problems {
 			if inc := e.incidents[id]; inc != nil && inc.State.Open() {
@@ -130,7 +130,7 @@ func (e *Engine) toldLate(m *notify.Message) {
 
 func (e *Engine) dropIntent(in *Intent, now time.Time) {
 	in.State, in.UpdatedAt = IntentDropped, now
-	_ = e.deps.Sink.SaveIntent(in)
+	e.saveIntent(in)
 	delete(e.intents, in.ID)
 }
 

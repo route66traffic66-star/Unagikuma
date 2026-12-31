@@ -307,12 +307,12 @@ func (e *Engine) Restore(states []StateRecord, incidents []*Incident, intents []
 		for _, in := range ins {
 			if in != recovery && in.Kind != string(NoticeRecovery) {
 				in.State, in.UpdatedAt = IntentMerged, now
-				_ = e.deps.Sink.SaveIntent(in)
+				e.saveIntent(in)
 				delete(e.intents, in.ID)
 			}
 		}
 		recovery.Message.Body = e.text("failed_and_recovered_while_down", problem.Message.Time, inc.State.ResolvedAt)
-		_ = e.deps.Sink.SaveIntent(recovery)
+		e.saveIntent(recovery)
 	}
 }
 

@@ -398,7 +398,7 @@ func (e *Engine) addToTold(group string, inc *Incident, members []*Incident, now
 	for _, in := range e.intents {
 		if g := in.Message.Group; g != nil && in.Message.GlobalIncidentID == group && classOfNotice(in.Kind) == classProblem {
 			in.Covers = append(in.Covers, inc.ID)
-			_ = e.deps.Sink.SaveIntent(in)
+			e.saveIntent(in)
 			inc.State.Group, inc.State.LastNotifyAt = group, now
 			e.saveIncident(inc)
 			return true
@@ -570,7 +570,7 @@ func (e *Engine) toldBefore(incs []*Incident, policy string) *Incident {
 // replaced ends a held notice that another message tells.
 func (e *Engine) replaced(in *Intent, now time.Time, note string) {
 	in.State, in.UpdatedAt, in.held = IntentMerged, now, time.Time{}
-	_ = e.deps.Sink.SaveIntent(in)
+	e.saveIntent(in)
 	delete(e.intents, in.ID)
 	e.decideIntent(in, LedMerged, note)
 }
@@ -782,7 +782,7 @@ func (e *Engine) withdraw(inc *Incident, state string, sent bool, now time.Time)
 		} else {
 			in.IncidentID, in.Covers, in.redo = ids[0], ids[1:], true
 		}
-		_ = e.deps.Sink.SaveIntent(in)
+		e.saveIntent(in)
 	}
 }
 
@@ -805,7 +805,7 @@ func (e *Engine) retell(in *Intent, now time.Time) {
 	if e.describe(in, incs, nil, now) {
 		e.observe(in, incs[0].Monitor)
 	}
-	_ = e.deps.Sink.SaveIntent(in)
+	e.saveIntent(in)
 }
 
 // maxNamed is how many services one message names; it counts the others.

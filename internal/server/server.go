@@ -431,6 +431,7 @@ func (s *Server) handle(pattern, scope string, f apiFunc) {
 		if audit {
 			r, rec = withAudit(r)
 		}
+		r = r.WithContext(context.WithValue(r.Context(), rwCtxKey{}, w))
 		respond := func(v any, err error) {
 			if err == errHandled {
 				return
