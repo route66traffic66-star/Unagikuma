@@ -23,8 +23,7 @@ func TestStyles(t *testing.T) {
 	}
 	packs := 0
 	for _, d := range dirs {
-		// styles/fonts holds the console's shared fonts, not a theme.
-		if !d.IsDir() || d.Name() == "fonts" {
+		if !d.IsDir() {
 			continue
 		}
 		id := d.Name()
