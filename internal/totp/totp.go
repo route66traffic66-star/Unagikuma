@@ -83,7 +83,7 @@ func Verify(secret, code string, now time.Time, lastStep int64) (int64, bool) {
 	return matched, matched != 0
 }
 
-// URI is the otpauth:// address an authenticator app takes as a QR code.
+// URI is the otpauth:// address an authenticator app opens.
 func URI(issuer, account, secret string) string {
 	label := url.PathEscape(issuer + ":" + account)
 	q := url.Values{}

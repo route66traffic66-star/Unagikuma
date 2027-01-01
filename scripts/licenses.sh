@@ -26,7 +26,7 @@ go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}
 		done
 		[ "$found" = yes ] || echo "(license file not found in module; see https://pkg.go.dev/$path)"
 	done
-for lib in preact htm uplot qrcode; do
+for lib in preact htm uplot; do
 	section "$lib (web UI, see web/ui/vendor/VERSIONS.txt)"
 	cat "web/ui/vendor/$lib/LICENSE"
 done
