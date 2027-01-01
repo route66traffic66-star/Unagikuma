@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.10.15 — 2027-01-01
+
+**Changed**
+- Unagikuma is now published under the Apache License 2.0, from this release on. Earlier releases stay under the licence they were published with.
+
 ## v3.10.14 — 2026-12-31
 
 **Changed**

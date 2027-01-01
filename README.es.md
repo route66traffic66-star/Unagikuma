@@ -8,7 +8,7 @@ El nombre es u(ptime) + nagi(os) + kuma (Uptime Kuma). Es para quienes gestionan
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · **Español** · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [Demo en línea (solo lectura, datos de ejemplo)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [Demo en línea (solo lectura, datos de ejemplo)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Ejecutar Unagikuma, abrir el navegador, ver la lista de monitores](docs/images/tour-v3939.gif)
 
@@ -38,7 +38,7 @@ El nombre es u(ptime) + nagi(os) + kuma (Uptime Kuma). Es para quienes gestionan
 
 ## Primeros pasos
 
-**1.** Descarga el archivo para tu sistema desde [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) y descomprímelo.
+**1.** Descarga el archivo para tu sistema desde [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) y descomprímelo.
 
 **2.** Ejecútalo:
 
@@ -132,4 +132,4 @@ Escribe la nueva contraseña dos veces (no se muestra). Añade `--generate` para
 
 ## Licencia
 
-Unagikuma Source-Available License 1.0, consulta [LICENSE](LICENSE). El uso en producción es gratuito dentro de los límites gratuitos (5 cuentas de administrador; 500 monitores en una instalación única, en un clúster 500 compartidos más 50 propios por sitio; 3 nodos en un clúster), sin eludirlos y sin ofrecerlo como servicio a terceros; por encima hace falta una licencia comercial. Nunca pasa a código abierto: no hay fecha de cambio. Ofrecerlo a terceros como producto alojado, gestionado, integrado, OEM o de marca blanca requiere un acuerdo escrito. Las versiones hasta la v2.6.37 se publicaron con la Apache License 2.0 y de la v2.7.0 a la v3.1.5 con la Business Source License 1.1; siguen bajo la licencia con la que se publicaron.
+Apache License 2.0, consulta [LICENSE](LICENSE). Las versiones hasta la v2.6.37 se publicaron con la Apache License 2.0, de la v2.7.0 a la v3.1.5 con la Business Source License 1.1 y de la v3.2.0 a la v3.10.14 con la Unagikuma Source-Available License 1.0; siguen bajo la licencia con la que se publicaron.

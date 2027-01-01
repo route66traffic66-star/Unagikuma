@@ -46,7 +46,7 @@ workflow itself, not only by waiting for `ci` on `main` before the
 tag is pushed.
 
 Releases are never deleted: every published version stays downloadable,
-including those under an earlier license (see LICENSE).
+including those under an earlier license (see the README).
 
 Check a release afterwards with the commands in the README
 ("Verifying downloads").

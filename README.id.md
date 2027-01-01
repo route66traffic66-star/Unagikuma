@@ -8,7 +8,7 @@ Namanya dari u(ptime) + nagi(os) + kuma (Uptime Kuma). Ini untuk orang yang meng
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · **Bahasa Indonesia** · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [Demo daring (hanya baca, data contoh)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [Demo daring (hanya baca, data contoh)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Menjalankan Unagikuma, membuka browser, melihat daftar monitor](docs/images/tour-v3939.gif)
 
@@ -38,7 +38,7 @@ Namanya dari u(ptime) + nagi(os) + kuma (Uptime Kuma). Ini untuk orang yang meng
 
 ## Mulai cepat
 
-**1.** Unduh file untuk sistem Anda dari [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) lalu ekstrak.
+**1.** Unduh file untuk sistem Anda dari [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) lalu ekstrak.
 
 **2.** Jalankan:
 
@@ -132,4 +132,4 @@ Ketik kata sandi baru dua kali (tidak ditampilkan). Tambahkan `--generate` untuk
 
 ## Lisensi
 
-Unagikuma Source-Available License 1.0, lihat [LICENSE](LICENSE). Penggunaan produksi gratis dalam batas gratis (5 akun administrator; 500 monitor untuk instalasi tunggal, pada klaster 500 bersama ditambah 50 milik tiap situs; 3 node pada klaster), tanpa mengakali batas itu dan tidak sebagai layanan untuk pihak lain; di luar itu perlu lisensi komersial. Lisensi ini tidak pernah menjadi sumber terbuka: tidak ada tanggal perubahan. Menawarkannya kepada pihak lain sebagai produk hosting, terkelola, tertanam, OEM, atau white-label memerlukan perjanjian tertulis. Rilis hingga v2.6.37 diterbitkan dengan Apache License 2.0 dan v2.7.0 hingga v3.1.5 dengan Business Source License 1.1; semuanya tetap di bawah lisensi saat diterbitkan.
+Apache License 2.0, lihat [LICENSE](LICENSE). Rilis hingga v2.6.37 diterbitkan dengan Apache License 2.0, v2.7.0 hingga v3.1.5 dengan Business Source License 1.1, dan v3.2.0 hingga v3.10.14 dengan Unagikuma Source-Available License 1.0; semuanya tetap di bawah lisensi saat diterbitkan.

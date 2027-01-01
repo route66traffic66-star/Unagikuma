@@ -8,7 +8,7 @@
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · **Русский** · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [Онлайн-демо (только чтение, пример данных)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [Онлайн-демо (только чтение, пример данных)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Запуск Unagikuma, открытие браузера, список мониторов](docs/images/tour-v3939.gif)
 
@@ -38,7 +38,7 @@
 
 ## Быстрый старт
 
-**1.** Скачайте файл для своей системы со страницы [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) и распакуйте его.
+**1.** Скачайте файл для своей системы со страницы [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) и распакуйте его.
 
 **2.** Запустите:
 
@@ -132,4 +132,4 @@ Checkmate и Gatus: переносятся HTTP-, портовые, ping- и DNS
 
 ## Лицензия
 
-Unagikuma Source-Available License 1.0, см. [LICENSE](LICENSE). Использование в продуктиве бесплатно в пределах бесплатных лимитов (5 учётных записей администратора; 500 мониторов на одиночной установке, в кластере 500 общих плюс 50 собственных на каждом узле; 3 узла в кластере), без их обхода и без предоставления как услуги другим; сверх этого нужна коммерческая лицензия. Она никогда не становится открытой: даты перехода нет. Предоставлять продукт другим как хостинг, управляемый сервис, встроенный, OEM или под чужим брендом можно только по письменному соглашению. Версии до v2.6.37 выпущены под Apache License 2.0, а с v2.7.0 по v3.1.5 — под Business Source License 1.1; они остаются под лицензией, с которой вышли.
+Apache License 2.0, см. [LICENSE](LICENSE). Версии до v2.6.37 выпущены под Apache License 2.0, с v2.7.0 по v3.1.5 — под Business Source License 1.1, с v3.2.0 по v3.10.14 — под Unagikuma Source-Available License 1.0; они остаются под лицензией, с которой вышли.

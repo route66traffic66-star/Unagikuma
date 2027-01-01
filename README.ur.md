@@ -12,7 +12,7 @@
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · **اردو** · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [لائیو ڈیمو (صرف پڑھنے کے لیے، نمونہ ڈیٹا)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [لائیو ڈیمو (صرف پڑھنے کے لیے، نمونہ ڈیٹا)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Unagikuma چلانا، براؤزر کھولنا، مانیٹر فہرست دیکھنا](docs/images/tour-v3939.gif)
 
@@ -48,7 +48,7 @@
 
 ## فوری آغاز
 
-**1.** [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) سے اپنے سسٹم کے لیے فائل ڈاؤن لوڈ کریں اور اسے کھولیں (ان پیک کریں)۔
+**1.** [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) سے اپنے سسٹم کے لیے فائل ڈاؤن لوڈ کریں اور اسے کھولیں (ان پیک کریں)۔
 
 **2.** اسے چلائیں:
 
@@ -182,6 +182,6 @@ Checkmate اور Gatus: HTTP، پورٹ، ping اور DNS جانچیں ان کی
 
 ## لائسنس
 
-Unagikuma Source-Available License 1.0، دیکھیں [LICENSE](LICENSE)۔ مفت حدود (5 منتظم اکاؤنٹ؛ اکیلی انسٹالیشن میں 500 مانیٹر، کلسٹر میں 500 مشترکہ اور ہر سائٹ کے اپنے 50؛ کلسٹر میں 3 نوڈ) کے اندر پروڈکشن استعمال مفت ہے، حدود سے بچے بغیر اور دوسروں کو سروس کے طور پر دیے بغیر؛ اس سے زیادہ کے لیے تجارتی لائسنس درکار ہے۔ یہ کبھی اوپن سورس نہیں بنتا: تبدیلی کی کوئی تاریخ نہیں۔ اسے ہوسٹڈ، مینیجڈ، ایمبیڈڈ، OEM یا وائٹ لیبل پروڈکٹ کے طور پر دوسروں کو دینے کے لیے تحریری معاہدہ درکار ہے۔ v2.6.37 تک کے ورژن Apache License 2.0 کے تحت اور v2.7.0 سے v3.1.5 Business Source License 1.1 کے تحت جاری ہوئے؛ وہ اسی لائسنس کے تحت رہیں گے جس میں شائع ہوئے۔
+Apache License 2.0، دیکھیں [LICENSE](LICENSE)۔ v2.6.37 تک کے ورژن Apache License 2.0 کے تحت، v2.7.0 سے v3.1.5 Business Source License 1.1 کے تحت اور v3.2.0 سے v3.10.14 Unagikuma Source-Available License 1.0 کے تحت جاری ہوئے؛ وہ اسی لائسنس کے تحت رہیں گے جس میں شائع ہوئے۔
 
 </div>

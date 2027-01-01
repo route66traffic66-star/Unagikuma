@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 GOAMD64=v1 go build -trimpath -ldflags "-s -w -X main.version=
 FROM alpine:3.22
 LABEL org.opencontainers.image.title="Unagikuma" \
       org.opencontainers.image.description="Self-hosted monitoring and alerting" \
-      org.opencontainers.image.source="https://github.com/githubflyideas/Unagikuma"
+      org.opencontainers.image.source="https://github.com/route66traffic66-star/Unagikuma"
 RUN apk add --no-cache ca-certificates tzdata \
  && addgroup -S -g 10001 unagikuma \
  && adduser -S -u 10001 -G unagikuma -h /data unagikuma \
