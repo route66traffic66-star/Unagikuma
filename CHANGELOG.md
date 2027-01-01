@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.10.16 — 2027-01-01
 
 **Changed**
 - Setting up two-factor sign-in shows the key to type into the authenticator app, a button to copy it and a link that opens the app; there is no QR code any more. Accounts that have it on are not affected.
