@@ -5,7 +5,6 @@ import { t, tn, tip, dur, fmtTime, currentLang, langList, has } from '../i18n.js
 import { SettingInput, settingText } from './options.js';
 import { authFetch, get, post, put, del, setCSRF, me, listOf } from '../api.js';
 import { Nodes } from './nodes.js';
-import qrcode from '../../vendor/qrcode/qrcode.mjs';
 import { DELIVERY_KEYS } from './alerts.js';
 import { Branding, MyStyle, MyTheme } from './branding.js';
 import { useFetch, Loading, ErrorBox, Empty, Field, Card, Modal, Copy, Ago, bytes, toast, toastError, errText, confirmDialog, Pick, useDocTitle, regionTitle, msText } from '../ui.js';
@@ -435,20 +434,8 @@ function System() {
   </div>`;
 }
 
-// QR draws text as an SVG QR code, in the browser: the key never leaves the page.
-function QR({ text }) {
-  const q = qrcode(0, 'M');
-  q.addData(text);
-  q.make();
-  const n = q.getModuleCount();
-  let d = '';
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
-  const side = n + 8; // four modules of quiet zone, as the standard asks
-  return html`<svg class="qr" viewBox=${`0 0 ${side} ${side}`} width="176" height="176" role="img" aria-label=${t('ui.2fa.qr')} shape-rendering="crispEdges" style=${{ background: '#fff', borderRadius: '6px', flex: 'none' }}><path d=${d} fill="#000" /></svg>`;
-}
-
 // TwoFactor turns the authenticator-app second step on or off for the
-// signed-in person: scan, confirm with a code, keep the recovery codes.
+// signed-in person: add the key, confirm with a code, keep the recovery codes.
 function TwoFactor() {
   const [st, setSt] = useState(null);
   const [mode, setMode] = useState(''); // '', 'setup', 'codes', 'off'
@@ -492,14 +479,8 @@ function TwoFactor() {
   } else if (mode === 'setup') {
     body = html`<div class="form">
       <p class="muted small" style=${{ margin: 0 }}>${t('ui.2fa.step1')}</p>
-      <div class="row nowrap" style=${{ alignItems: 'flex-start', gap: 'var(--sp-4)' }}>
-        <${QR} text=${key.uri} />
-        <div class="col" style=${{ gap: 'var(--sp-2)', minWidth: 0 }}>
-          <span class="muted small">${t('ui.2fa.cant_scan')}</span>
-          <code class="mono ltr" style=${{ userSelect: 'all', wordBreak: 'break-all' }}>${key.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
-          <div class="row"><${Copy} text=${key.secret} /><a class="btn" href=${key.uri}>${t('ui.2fa.open')}</a></div>
-        </div>
-      </div>
+      <code class="mono ltr" style=${{ userSelect: 'all', wordBreak: 'break-all' }}>${key.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+      <div class="row"><${Copy} text=${key.secret} /><a class="btn" href=${key.uri}>${t('ui.2fa.open')}</a></div>
       <p class="muted small" style=${{ margin: 0 }}>${t('ui.2fa.step2')}</p>
       <input type="text" class="ltr mono code-input" value=${f.code} inputmode="numeric" maxlength="7" autofocus autocomplete="one-time-code" spellcheck="false" placeholder="000000" aria-label=${t('ui.2fa.code')}
         onInput=${(e) => { const v = e.target.value; setF({ ...f, code: v }); if (/^\d{6}$/.test(v.trim())) enable(v); }} onKeyDown=${enter(() => enable())} />

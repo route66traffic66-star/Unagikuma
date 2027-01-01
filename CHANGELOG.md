@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- Setting up two-factor sign-in shows the key to type into the authenticator app, a button to copy it and a link that opens the app; there is no QR code any more. Accounts that have it on are not affected.
+- The Modern Dashboard style uses the monospaced font of the system. No fonts are bundled any more.
+
+**Fixed**
+- `THIRD_PARTY_LICENSES.txt` in the release archives lists the license of Go too.
+
 ## v3.10.15 — 2027-01-01
 
 **Changed**
