@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prints the licenses of the third-party code built into unagikuma: Go itself
-# and the Go modules linked into the binary, and the browser libraries and
-# fonts embedded in the web UI. Release archives ship the output as
+# and the Go modules linked into the binary, and the browser libraries
+# embedded in the web UI. Release archives ship the output as
 # THIRD_PARTY_LICENSES.txt.
 set -eu
 cd "$(dirname "$0")/.."
@@ -29,9 +29,4 @@ go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}
 for lib in preact htm uplot; do
 	section "$lib (web UI, see web/ui/vendor/VERSIONS.txt)"
 	cat "web/ui/vendor/$lib/LICENSE"
-done
-for font in web/ui/styles/fonts/OFL-*.txt; do
-	name=${font##*/OFL-}
-	section "${name%.txt} (font, web UI)"
-	cat "$font"
 done
