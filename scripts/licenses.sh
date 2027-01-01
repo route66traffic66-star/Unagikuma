@@ -1,7 +1,8 @@
 #!/bin/sh
-# Prints the licenses of the third-party code built into unagikuma: the Go
-# modules linked into the binary and the browser libraries embedded in the
-# web UI. Release archives ship the output as THIRD_PARTY_LICENSES.txt.
+# Prints the licenses of the third-party code built into unagikuma: Go itself
+# and the Go modules linked into the binary, and the browser libraries and
+# fonts embedded in the web UI. Release archives ship the output as
+# THIRD_PARTY_LICENSES.txt.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -10,6 +11,8 @@ section() {
 }
 
 echo "unagikuma includes the following third-party software."
+section "$(go env GOVERSION) (runtime and standard library)"
+cat "$(go env GOROOT)/LICENSE"
 go mod download
 go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/unagikuma |
 	sort -u | while read -r path version dir; do
@@ -23,7 +26,12 @@ go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}
 		done
 		[ "$found" = yes ] || echo "(license file not found in module; see https://pkg.go.dev/$path)"
 	done
-for lib in preact htm uplot; do
+for lib in preact htm uplot qrcode; do
 	section "$lib (web UI, see web/ui/vendor/VERSIONS.txt)"
 	cat "web/ui/vendor/$lib/LICENSE"
+done
+for font in web/ui/styles/fonts/OFL-*.txt; do
+	name=${font##*/OFL-}
+	section "${name%.txt} (font, web UI)"
+	cat "$font"
 done
