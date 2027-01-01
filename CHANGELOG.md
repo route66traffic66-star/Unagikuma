@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- Unagikuma is licensed under the Apache License 2.0.
+- Setting up two-factor sign-in shows the key to type into the authenticator app, a button to copy it and a link that opens the app; there is no QR code any more. Accounts that have it on are not affected.
+- The Modern Dashboard style uses the monospaced font of the system. No fonts are bundled any more.
+
+**Fixed**
+- `THIRD_PARTY_LICENSES.txt` in the release archives lists the license of Go too.
+- Links in the READMEs and the manual that led to the previous account and answered 404 are gone.
+
 ## v3.10.14 — 2026-12-31
 
 **Changed**
