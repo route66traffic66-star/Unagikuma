@@ -10,7 +10,7 @@ The name combines u (uptime), nagi (Nagios), and kuma (Uptime Kuma). It is for p
 
 <br>
 
-### ▶ [Try the live demo (read-only, sample data)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)
+### ▶ [Try the live demo (read-only, sample data)](https://route66traffic66-star.github.io/Unagikuma/)
 
 <br>
 
@@ -45,7 +45,7 @@ The name combines u (uptime), nagi (Nagios), and kuma (Uptime Kuma). It is for p
 
 ## Quick start
 
-**1.** Download the file for your system from [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) and unpack it.
+**1.** Download the file for your system from [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) and unpack it.
 
 **2.** Run it:
 
@@ -154,5 +154,5 @@ Type the new password twice (it is not shown). Add `--generate` to get a random 
 
 ## License
 
-Unagikuma Source-Available License 1.0, see [LICENSE](LICENSE). Production use is free within the free limits (5 administrator accounts; 500 monitors on a single installation, in a cluster 500 shared plus 50 of each site's own and 3 nodes), without getting around them, and not as a service for others; beyond that a commercial licence is needed. It never becomes open source: there is no change date. Offering it to others as a hosted, managed, embedded, OEM or white-label product needs a written agreement. Releases up to v2.6.37 were published under the Apache License 2.0 and v2.7.0 to v3.1.5 under the Business Source License 1.1; they stay under the licence they were published with.
+Apache License 2.0, see [LICENSE](LICENSE). Releases up to v2.6.37 were published under the Apache License 2.0, v2.7.0 to v3.1.5 under the Business Source License 1.1 and v3.2.0 to v3.10.14 under the Unagikuma Source-Available License 1.0; they stay under the licence they were published with.
 The name is a quiet nod to the tools that came before it: Nagios, which pioneered this kind of monitoring, and Uptime Kuma.

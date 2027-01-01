@@ -8,7 +8,7 @@
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · **বাংলা** · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [লাইভ ডেমো (শুধু দেখা, নমুনা ডেটা)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [লাইভ ডেমো (শুধু দেখা, নমুনা ডেটা)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Unagikuma চালানো, ব্রাউজার খোলা, মনিটর তালিকা দেখা](docs/images/tour-v3939.gif)
 
@@ -38,7 +38,7 @@
 
 ## দ্রুত শুরু
 
-**1.** [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) থেকে আপনার সিস্টেমের ফাইলটি ডাউনলোড করে আনপ্যাক করুন।
+**1.** [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) থেকে আপনার সিস্টেমের ফাইলটি ডাউনলোড করে আনপ্যাক করুন।
 
 **2.** চালান:
 
@@ -132,4 +132,4 @@ Checkmate ও Gatus: HTTP, পোর্ট, ping আর DNS চেক তাদ�
 
 ## লাইসেন্স
 
-Unagikuma Source-Available License 1.0, দেখুন [LICENSE](LICENSE)। বিনামূল্যের সীমার মধ্যে (৫টি প্রশাসক অ্যাকাউন্ট; একক ইনস্টলেশনে ৫০০টি মনিটর, ক্লাস্টারে ৫০০টি শেয়ার্ড এবং প্রতিটি সাইটের নিজস্ব ৫০টি; ক্লাস্টারে ৩টি নোড) প্রোডাকশনে বিনামূল্যে ব্যবহার করা যায়, সীমা এড়ানো বা অন্যদের সেবা হিসেবে দেওয়া যাবে না; এর বেশি হলে বাণিজ্যিক লাইসেন্স লাগবে। এটি কখনও ওপেন সোর্স হয় না: কোনো পরিবর্তনের তারিখ নেই। হোস্টেড, ম্যানেজড, এমবেডেড, OEM বা হোয়াইট-লেবেল পণ্য হিসেবে অন্যদের দিতে লিখিত চুক্তি লাগে। v2.6.37 পর্যন্ত সংস্করণ Apache License 2.0-এ এবং v2.7.0 থেকে v3.1.5 Business Source License 1.1-এ প্রকাশিত; প্রতিটি যে লাইসেন্সে প্রকাশিত হয়েছে সেটিতেই থাকবে।
+Apache License 2.0, দেখুন [LICENSE](LICENSE)। v2.6.37 পর্যন্ত সংস্করণ Apache License 2.0-এ, v2.7.0 থেকে v3.1.5 Business Source License 1.1-এ এবং v3.2.0 থেকে v3.10.14 Unagikuma Source-Available License 1.0-এ প্রকাশিত; প্রতিটি যে লাইসেন্সে প্রকাশিত হয়েছে সেটিতেই থাকবে।

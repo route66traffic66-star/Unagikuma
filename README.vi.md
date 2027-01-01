@@ -8,7 +8,7 @@ Tên gọi từ u(ptime) + nagi(os) + kuma (Uptime Kuma). Dành cho người t�
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · **Tiếng Việt** · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [Bản demo trực tuyến (chỉ đọc, dữ liệu mẫu)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [Bản demo trực tuyến (chỉ đọc, dữ liệu mẫu)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Chạy Unagikuma, mở trình duyệt, xem danh sách giám sát](docs/images/tour-v3939.gif)
 
@@ -38,7 +38,7 @@ Tên gọi từ u(ptime) + nagi(os) + kuma (Uptime Kuma). Dành cho người t�
 
 ## Bắt đầu nhanh
 
-**1.** Tải tệp phù hợp với hệ điều hành của bạn từ [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) rồi giải nén.
+**1.** Tải tệp phù hợp với hệ điều hành của bạn từ [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) rồi giải nén.
 
 **2.** Chạy:
 
@@ -132,4 +132,4 @@ Nhập mật khẩu mới hai lần (không hiển thị). Thêm `--generate` đ
 
 ## Giấy phép
 
-Unagikuma Source-Available License 1.0, xem [LICENSE](LICENSE). Dùng cho sản xuất miễn phí trong giới hạn miễn phí (5 tài khoản quản trị viên; 500 giám sát cho cài đặt đơn, trong cụm 500 dùng chung cộng 50 riêng của mỗi site; 3 node trong cụm), không lách giới hạn và không cung cấp như dịch vụ cho người khác; vượt quá cần giấy phép thương mại. Giấy phép này không bao giờ chuyển thành mã nguồn mở: không có ngày chuyển đổi. Cung cấp cho người khác dưới dạng sản phẩm lưu trữ, được quản lý, nhúng, OEM hoặc white-label cần có thỏa thuận bằng văn bản. Các bản phát hành đến v2.6.37 theo Apache License 2.0 và từ v2.7.0 đến v3.1.5 theo Business Source License 1.1; vẫn theo giấy phép lúc phát hành.
+Apache License 2.0, xem [LICENSE](LICENSE). Các bản phát hành đến v2.6.37 theo Apache License 2.0, từ v2.7.0 đến v3.1.5 theo Business Source License 1.1 và từ v3.2.0 đến v3.10.14 theo Unagikuma Source-Available License 1.0; vẫn theo giấy phép lúc phát hành.

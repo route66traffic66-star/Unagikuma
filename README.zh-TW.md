@@ -8,7 +8,7 @@
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · **繁體中文**
 
-**▶ [線上示範（唯讀，範例資料）](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [線上示範（唯讀，範例資料）](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![執行 Unagikuma、開啟瀏覽器、查看監控清單](docs/images/tour-v3939.gif)
 
@@ -39,7 +39,7 @@
 
 ## 快速上手
 
-**1.** 從 [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) 下載適合你系統的檔案並解壓縮。
+**1.** 從 [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) 下載適合你系統的檔案並解壓縮。
 
 **2.** 執行：
 
@@ -141,4 +141,4 @@ Checkmate 和 Gatus 遷移的是 HTTP、連接埠、Ping 和 DNS 檢查，連同
 
 ## 授權
 
-Unagikuma 原始碼可見授權 1.0（Unagikuma Source-Available License 1.0），詳見 [LICENSE](LICENSE)。在免費限額內（5 個管理員帳號；單機 500 個監控項目，叢集共用 500 個、每個站點自己的另各 50 個；叢集 3 個節點，含主控）可免費用於生產，但不得繞過這些限制，也不得作為服務提供給他人；超出需購買商業授權。不會轉為開源：沒有轉換日期。以託管、嵌入、OEM 或貼牌方式提供給他人，需要另行書面協議。v2.6.37 及以前的版本以 Apache License 2.0 發布，v2.7.0 至 v3.1.5 以 Business Source License 1.1 發布，仍適用各自發布時的授權。
+Apache License 2.0，詳見 [LICENSE](LICENSE)。v2.6.37 及以前的版本以 Apache License 2.0 發布，v2.7.0 至 v3.1.5 以 Business Source License 1.1 發布，v3.2.0 至 v3.10.14 以 Unagikuma 原始碼可見授權 1.0（Unagikuma Source-Available License 1.0）發布，仍適用各自發布時的授權。

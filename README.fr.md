@@ -8,7 +8,7 @@ Le nom vient de u(ptime) + nagi(os) + kuma (Uptime Kuma). C'est pour les personn
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · **Français** · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [Démo en ligne (lecture seule, données d'exemple)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [Démo en ligne (lecture seule, données d'exemple)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Lancer Unagikuma, ouvrir le navigateur, voir la liste des moniteurs](docs/images/tour-v3939.gif)
 
@@ -38,7 +38,7 @@ Le nom vient de u(ptime) + nagi(os) + kuma (Uptime Kuma). C'est pour les personn
 
 ## Démarrage rapide
 
-**1.** Téléchargez le fichier correspondant à votre système depuis [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) et décompressez-le.
+**1.** Téléchargez le fichier correspondant à votre système depuis [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) et décompressez-le.
 
 **2.** Lancez-le :
 
@@ -132,4 +132,4 @@ Tapez le nouveau mot de passe deux fois (il ne s'affiche pas). Ajoutez `--genera
 
 ## Licence
 
-Unagikuma Source-Available License 1.0, voir [LICENSE](LICENSE). L'utilisation en production est gratuite dans les limites gratuites (5 comptes administrateur ; 500 sondes pour une installation seule, en cluster 500 partagées plus 50 propres à chaque site ; 3 nœuds en cluster), sans les contourner et sans l'offrir comme service à des tiers ; au-delà, une licence commerciale est nécessaire. Elle ne devient jamais open source : il n'y a pas de date de changement. L'offrir à des tiers comme produit hébergé, géré, embarqué, OEM ou en marque blanche exige un accord écrit. Les versions jusqu'à v2.6.37 ont été publiées sous Apache License 2.0 et celles de v2.7.0 à v3.1.5 sous Business Source License 1.1 ; elles restent sous la licence avec laquelle elles ont été publiées.
+Apache License 2.0, voir [LICENSE](LICENSE). Les versions jusqu'à v2.6.37 ont été publiées sous Apache License 2.0, celles de v2.7.0 à v3.1.5 sous Business Source License 1.1 et celles de v3.2.0 à v3.10.14 sous Unagikuma Source-Available License 1.0 ; elles restent sous la licence avec laquelle elles ont été publiées.

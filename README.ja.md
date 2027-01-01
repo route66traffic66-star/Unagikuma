@@ -8,7 +8,7 @@
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · **日本語** · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [オンラインデモ（読み取り専用・サンプルデータ）](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [オンラインデモ（読み取り専用・サンプルデータ）](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![Unagikuma を起動し、ブラウザを開き、監視リストを見る](docs/images/tour-v3939.gif)
 
@@ -39,7 +39,7 @@
 
 ## クイックスタート
 
-**1.** [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) からお使いのシステム用のファイルをダウンロードして展開します。
+**1.** [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) からお使いのシステム用のファイルをダウンロードして展開します。
 
 **2.** 実行します:
 
@@ -143,4 +143,4 @@ Unagikuma が動いているマシンで実行します:
 
 ## ライセンス
 
-Unagikuma Source-Available License 1.0。詳しくは [LICENSE](LICENSE) をご覧ください。無料の上限内（管理者アカウント 5 件、単体で監視 500 件、クラスターでは共有 500 件と各サイト独自 50 件、クラスターのノード 3 台）であれば本番利用は無料ですが、上限の回避や他者へのサービス提供はできません。それを超える場合は商用ライセンスが必要です。 オープンソースに移行することはありません（切り替え日はありません）。ホスティング、マネージド、組み込み、OEM、ホワイトラベルとして他者に提供するには書面での契約が必要です。v2.6.37 までのリリースは Apache License 2.0、v2.7.0 から v3.1.5 は Business Source License 1.1 で公開されており、それぞれ公開時のライセンスが引き続き適用されます。
+Apache License 2.0。詳しくは [LICENSE](LICENSE) をご覧ください。v2.6.37 までのリリースは Apache License 2.0、v2.7.0 から v3.1.5 は Business Source License 1.1、v3.2.0 から v3.10.14 は Unagikuma Source-Available License 1.0 で公開されており、それぞれ公開時のライセンスが引き続き適用されます。

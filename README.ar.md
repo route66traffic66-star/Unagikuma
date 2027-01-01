@@ -12,7 +12,7 @@
 
 [English](README.md) · [简体中文](README.zh.md) · [हिन्दी](README.hi.md) · [Español](README.es.md) · [Français](README.fr.md) · **العربية** · [বাংলা](README.bn.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [اردو](README.ur.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Tiếng Việt](README.vi.md) · [한국어](README.ko.md) · [繁體中文](README.zh-TW.md)
 
-**▶ [عرض حي (للقراءة فقط، بيانات نموذجية)](https://route66traffic66-star.github.io/Unagikuma/) / [githubflyideas](https://githubflyideas.github.io/Unagikuma/)**
+**▶ [عرض حي (للقراءة فقط، بيانات نموذجية)](https://route66traffic66-star.github.io/Unagikuma/)**
 
 ![تشغيل Unagikuma وفتح المتصفح ورؤية قائمة المراقبة](docs/images/tour-v3939.gif)
 
@@ -48,7 +48,7 @@
 
 ## البدء السريع
 
-**1.** نزّل الملف المناسب لنظامك من [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) / [githubflyideas](https://github.com/githubflyideas/Unagikuma/releases/latest) وفُكّ ضغطه.
+**1.** نزّل الملف المناسب لنظامك من [Releases](https://github.com/route66traffic66-star/Unagikuma/releases/latest) وفُكّ ضغطه.
 
 **2.** شغّله:
 
@@ -181,6 +181,6 @@ Checkmate وGatus: تُنقل فحوص HTTP والمنافذ وping وDNS مع �
 
 ## الترخيص
 
-رخصة Unagikuma Source-Available License 1.0، راجع [LICENSE](LICENSE). الاستخدام الإنتاجي مجاني ضمن الحدود المجانية (5 حسابات مسؤول؛ 500 مراقبة للتركيب المنفرد، و500 مشتركة إضافة إلى 50 خاصة بكل موقع في العنقود؛ و3 عقد في العنقود) دون التحايل عليها ودون تقديمه كخدمة للآخرين؛ ما يتجاوز ذلك يتطلب ترخيصًا تجاريًا. لا يتحول إلى مفتوح المصدر أبدًا: لا يوجد تاريخ تحويل. تقديمه للآخرين كمنتج مستضاف أو مُدار أو مدمج أو OEM أو بعلامة بيضاء يتطلب اتفاقًا مكتوبًا. الإصدارات حتى v2.6.37 نُشرت بترخيص Apache 2.0 والإصدارات من v2.7.0 إلى v3.1.5 بترخيص Business Source License 1.1، وتبقى خاضعة للترخيص الذي نُشرت به.
+رخصة Apache License 2.0، راجع [LICENSE](LICENSE). الإصدارات حتى v2.6.37 نُشرت بترخيص Apache License 2.0، ومن v2.7.0 إلى v3.1.5 بترخيص Business Source License 1.1، ومن v3.2.0 إلى v3.10.14 بترخيص Unagikuma Source-Available License 1.0، وتبقى خاضعة للترخيص الذي نُشرت به.
 
 </div>
